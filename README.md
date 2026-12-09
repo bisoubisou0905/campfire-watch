@@ -4,7 +4,7 @@
 
 修复观测终端后，沿东北侧升降梯进入地下中继廊道。找到谐振核并重启地下设备，可以回营开启深雾难度。之前修复过观测终端的角色，可从营火东边的中继点直接回到观测站。
 
-[在手机上试玩](https://bisoubisou0905.github.io/campfire-watch/) · [设计、数值和代码阅读顺序](./DESIGN.md)
+[在手机上试玩](https://bisoubisou0905.github.io/campfire-watch/) · [道士单职业试玩](https://bisoubisou0905.github.io/campfire-watch/taoist/) · [设计、数值和代码阅读顺序](./DESIGN.md)
 
 | 职业 | 普攻 | 职业技能 |
 | --- | --- | --- |

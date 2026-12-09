@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101c19">
+  <title>松径夜巡 · 道士试玩</title>
+  <link rel="stylesheet" href="style.css">
+  <link href="_framework/dotnet.ndl2u4xs1e.js" rel="preload" as="script" fetchpriority="high" crossorigin="anonymous" integrity="sha256-RampUGHcXbbq25iwLaG773DncgdvLRh0L3/qTQnPS8o=" />
+  <script type="importmap">{
+  "imports": {
+    "./_framework/dotnet.native.js": "./_framework/dotnet.native.h94y1zbsym.js",
+    "./_framework/dotnet.js": "./_framework/dotnet.ndl2u4xs1e.js",
+    "./_framework/dotnet.runtime.js": "./_framework/dotnet.runtime.l54crp4aof.js",
+    "./arena.js": "./arena.g9t35zn0mk.js",
+    "./main.js": "./main.jus9sx4nqe.js"
+  },
+  "scopes": {},
+  "integrity": {
+    "./_framework/dotnet.js": "sha256-RampUGHcXbbq25iwLaG773DncgdvLRh0L3/qTQnPS8o=",
+    "./_framework/dotnet.native.h94y1zbsym.js": "sha256-FQclGovUPfdu2GgZhtnXyIUZezcJ5BdlxQGo8UD16YI=",
+    "./_framework/dotnet.native.js": "sha256-FQclGovUPfdu2GgZhtnXyIUZezcJ5BdlxQGo8UD16YI=",
+    "./_framework/dotnet.ndl2u4xs1e.js": "sha256-RampUGHcXbbq25iwLaG773DncgdvLRh0L3/qTQnPS8o=",
+    "./_framework/dotnet.runtime.js": "sha256-CV91s0qrgeRX6YQJtZMc3TAjlZUHYJFvXPEmv2nIgjE=",
+    "./_framework/dotnet.runtime.l54crp4aof.js": "sha256-CV91s0qrgeRX6YQJtZMc3TAjlZUHYJFvXPEmv2nIgjE=",
+    "./arena.g9t35zn0mk.js": "sha256-HEhYD902Eae1/kIVi7D/eAXZfb5WwSMcpVEz5GECcDs=",
+    "./arena.js": "sha256-HEhYD902Eae1/kIVi7D/eAXZfb5WwSMcpVEz5GECcDs=",
+    "./main.js": "sha256-S7rZHSc70XEQM30VWdP4/HuO6iKjeoI1pj3CjrZ8MPI=",
+    "./main.jus9sx4nqe.js": "sha256-S7rZHSc70XEQM30VWdP4/HuO6iKjeoI1pj3CjrZ8MPI="
+  }
+}</script>
+  <script type="module" src="main.jus9sx4nqe.js"></script>
+</head>
+<body>
+  <main class="app" id="app">
+    <header class="mast">
+      <div><h1>松径夜巡</h1><p id="place">松径露营地</p></div>
+      <div class="readout"><strong id="level">道士</strong><span id="xp"></span></div>
+    </header>
+    <section id="field" class="field camp" aria-label="露营地与雾松步道">
+      <canvas id="map" aria-label="点击或拖动地面移动"></canvas>
+      <div class="world-caption" id="target"></div>
+      <div class="camp-cover" id="camp">
+        <div class="camp-copy">
+          <h2>雾松步道</h2>
+          <p>踏出营地，用飞符试探敌人，把引雷阵落在敌群中。</p>
+          <button id="depart" class="cta" disabled>正在准备试玩…</button>
+          <p role="alert" id="load-error" hidden></p>
+        </div>
+      </div>
+    </section>
+    <div class="status" id="status" role="status"></div>
+    <section class="meters" aria-label="角色状态">
+      <div class="meter life"><div id="life-fill"></div><span id="life">生命</span></div>
+      <div class="meter energy"><div id="energy-fill"></div><span id="energy">能量</span></div>
+    </section>
+    <nav class="toolbar" aria-label="操作">
+      <button id="attack" class="battle" disabled>飞符<kbd>J</kbd></button>
+      <button id="skill" class="battle" disabled><span id="skill-name">引雷阵</span><kbd>K</kbd></button>
+      <button id="pickup" class="battle" disabled>拾取<kbd>E</kbd></button>
+      <button id="gear" disabled>装备<span class="count" id="gear-count">0</span></button>
+      <button id="talents" disabled>天赋<span class="count" id="talent-count">0</span></button>
+      <button id="home" class="battle" disabled>回营</button>
+    </nav>
+    <p class="hint" id="hint">点地移动 · 长按飞符连发 · 靠近光点拾取</p>
+  </main>
+
+  <dialog id="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-head"><h2 id="sheet-title">装备</h2><button id="close">返回战场</button></div>
+    <div id="sheet-body" class="sheet-body"></div>
+  </dialog>
+</body>
+</html>
