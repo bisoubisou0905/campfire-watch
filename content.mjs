@@ -3,19 +3,19 @@ export const ROLES = {
     name: "道士", symbol: "符", color: "#82e8d9", description: "飞符穿过夜雾 · 雷阵覆盖怪群",
     hp: 92, speed: 233, weapon: "符匣", skillLabel: "雷阵",
     attack: { kind: "bolt", name: "飞符", windup: 0.12, interval: 0.51, damage: 23, range: 356 },
-    skill: { kind: "storm", name: "引雷阵", windup: 0.23, interval: 5.2, damage: 49, range: 236, radius: 106 },
+    skill: { kind: "storm", name: "引雷阵", windup: 0.23, interval: 5.2, damage: 49, range: 236, radius: 106, cost: 19 },
   },
   athlete: {
     name: "体育生", symbol: "冲", color: "#ffc377", description: "近身横扫 · 冲过怪群",
     hp: 128, speed: 258, weapon: "训练棍", skillLabel: "冲锋",
     attack: { kind: "sweep", name: "横扫", windup: 0.10, interval: 0.45, damage: 33, range: 91 },
-    skill: { kind: "charge", name: "冲锋", windup: 0.09, interval: 4.6, damage: 45, range: 146, radius: 92 },
+    skill: { kind: "charge", name: "冲锋", windup: 0.09, interval: 4.6, damage: 45, range: 146, radius: 92, cost: 16 },
   },
   technician: {
     name: "营地技师", symbol: "械", color: "#e0b2f9", description: "快射脉冲 · 随行侦测无人机",
     hp: 107, speed: 231, weapon: "脉冲器", skillLabel: "无人机",
     attack: { kind: "bolt", name: "脉冲", windup: 0.07, interval: 0.30, damage: 13, range: 315 },
-    skill: { kind: "drone", name: "随行无人机", windup: 0.18, interval: 8.1, damage: 15, range: 285, duration: 6, cadence: 0.53 },
+    skill: { kind: "drone", name: "随行无人机", windup: 0.18, interval: 8.1, damage: 15, range: 285, duration: 6, cadence: 0.53, cost: 23 },
   },
 };
 
@@ -93,11 +93,7 @@ export const AREAS = {
 export const FIRE = { x: 540, y: 370, radius: 26 };
 export const SLOT_NAMES = { weapon: "主手", shell: "外套", charm: "挂件" };
 export const QUALITY = {
-  standard: { name: "普通", color: "#edf1e5", value: 1 },
-  tuned: { name: "改装", color: "#8adadb", value: 2 },
-  rare: { name: "稀有", color: "#ffd277", value: 3 },
-};
-export const SKILLS = {
-  attack: { name: "熟练动作", description: "每级普攻伤害 +12%" },
-  skill: { name: "职业专精", description: "每级技能伤害 +20%，冷却乘 0.92" },
+  standard: { name: "普通", color: "#edf1e5" },
+  tuned: { name: "改装", color: "#8adadb" },
+  rare: { name: "稀有", color: "#ffd277" },
 };

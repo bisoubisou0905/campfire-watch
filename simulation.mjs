@@ -1,4 +1,8 @@
-import { AREAS, ENEMIES, FIRE, QUALITY, ROLES, SKILLS } from "./content.mjs?v=2";
+import { AREAS, ENEMIES, FIRE, ROLES } from "./content.mjs?v=3";
+import {
+  ATTRIBUTE_GAIN, ATTRIBUTES, EMPTY_ATTRIBUTES, EMPTY_RANKS, TALENT_CAPS, actionStats, lootRoll, makeGear,
+  mitigation, stats, talentTree,
+} from "./growth.mjs?v=3";
 
 export const STEP = 1 / 60;
 const DODGE = { duration: 0.18, speed: 685, interval: 2.0 };
@@ -14,43 +18,57 @@ const toward = (point, direction, length) => ({ x: point.x + direction.x * lengt
 
 export function neededXp(level) { return 44 + (level - 1) * 28; }
 
-export function stats(game) {
-  let hp = game.role.hp + (game.level - 1) * 8;
-  let power = 0;
-  let armor = 0;
-  for (const item of Object.values(game.equipment)) {
-    hp += item.hp;
-    power += item.power;
-    armor += item.armor;
-  }
-  return { hp, power, armor };
-}
-
 function newVisits() {
   return Object.fromEntries(Object.keys(AREAS).map(key => [key, { defeated: [], opened: [], loot: [] }]));
+}
+
+function upgradeItem(item) {
+  const { id, slot, quality, name, power, hp, armor } = item;
+  return {
+    id, slot, quality, name, itemLevel: 1, affixes: [],
+    mods: { impact: power * 3, signal: power * 3, hp, armor },
+  };
+}
+
+function restore(game, saved) {
+  for (const key of ["visits", "level", "xp", "points", "bag", "equipment", "potions", "complete", "nextId"]) {
+    game[key] = saved[key];
+  }
+  if (saved.version === 3) {
+    for (const key of ["ranks", "attributes", "attributePoints", "misses"]) game[key] = saved[key];
+    return;
+  }
+  game.attributePoints = ATTRIBUTE_GAIN * (game.level - 1);
+  for (const key of ["attack", "skill"]) {
+    game.ranks[key] = Math.min(saved.ranks[key], TALENT_CAPS[key]);
+    game.points += saved.ranks[key] - game.ranks[key];
+  }
+  game.bag = game.bag.map(upgradeItem);
+  game.equipment = Object.fromEntries(Object.entries(game.equipment).map(([key, item]) => [key, upgradeItem(item)]));
+  game.visits = Object.fromEntries(Object.entries(game.visits).map(([key, visit]) => [key, {
+    ...visit, loot: visit.loot.map(pickup => pickup.item ? { ...pickup, item: upgradeItem(pickup.item) } : pickup),
+  }]));
 }
 
 export function createGame(roleId, saved) {
   const role = ROLES[roleId];
   const game = {
     roleId, role, time: 0, phase: "play", revision: 0, notice: null, nextId: 1,
-    visits: newVisits(), level: 1, xp: 0, points: 0, ranks: { attack: 0, skill: 0 },
+    visits: newVisits(), level: 1, xp: 0, points: 0, ranks: { ...EMPTY_RANKS },
+    attributes: { ...EMPTY_ATTRIBUTES }, attributePoints: 0, misses: 0,
     bag: [], equipment: {}, potions: 3, complete: false,
     player: { radius: 14, facing: { x: 0, y: -1 }, move: 0 },
   };
-  if (saved?.version === 2 && saved.roleId === roleId) {
-    for (const key of ["visits", "level", "xp", "points", "ranks", "bag", "equipment", "potions", "complete", "nextId"]) {
-      game[key] = saved[key];
-    }
-  }
+  if ((saved?.version === 2 || saved?.version === 3) && saved.roleId === roleId) restore(game, saved);
   enter(game, "camp");
   rest(game);
   return game;
 }
 
 export function snapshot(game) {
-  const saved = { version: 2 };
-  for (const key of ["roleId", "visits", "level", "xp", "points", "ranks", "bag", "equipment", "potions", "complete", "nextId"]) {
+  const saved = { version: 3 };
+  for (const key of ["roleId", "visits", "level", "xp", "points", "ranks", "bag", "equipment", "potions", "complete", "nextId",
+    "attributes", "attributePoints", "misses"]) {
     saved[key] = game[key];
   }
   return saved;
@@ -86,7 +104,9 @@ function enter(game, key, arrival = "south") {
 }
 
 function rest(game) {
-  game.player.hp = stats(game).hp;
+  const total = stats(game);
+  game.player.hp = total.hp;
+  game.player.energy = total.energy;
   game.potions = Math.max(game.potions, 3);
   game.revision += 1;
 }
@@ -113,13 +133,13 @@ export function replay(game) {
 export function equip(game, id) {
   const index = game.bag.findIndex(item => item.id === id);
   if (index === -1) return false;
-  const maxHp = stats(game).hp;
   const [item] = game.bag.splice(index, 1);
   const previous = game.equipment[item.slot];
   if (previous) game.bag.splice(index, 0, previous);
   game.equipment[item.slot] = item;
-  const updatedHp = stats(game).hp;
-  game.player.hp = clamp(game.player.hp + Math.max(0, updatedHp - maxHp), 0, updatedHp);
+  const total = stats(game);
+  game.player.hp = Math.min(game.player.hp, total.hp);
+  game.player.energy = Math.min(game.player.energy, total.energy);
   game.revision += 1;
   return true;
 }
@@ -132,11 +152,39 @@ export function drop(game, id) {
   game.revision += 1;
 }
 
+export function talentRule(game, key, tree = talentTree(game.roleId)) {
+  const talent = Object.hasOwn(tree, key) ? tree[key] : null;
+  if (!talent) return "未找到天赋";
+  if (game.ranks[key] >= talent.max) return "已满级";
+  if (game.level < talent.level) return `角色 Lv. ${talent.level} 解锁`;
+  const missing = talent.needs?.filter(parent => !game.ranks[parent]);
+  if (missing?.length) return "前置 " + missing.map(parent => tree[parent].name).join("、");
+  return game.points ? "" : "需要天赋点";
+}
+
 export function train(game, key) {
-  if (!game.points || !Object.hasOwn(SKILLS, key)) return false;
+  if (talentRule(game, key)) return false;
   game.points -= 1;
   game.ranks[key] += 1;
   game.revision += 1;
+  return true;
+}
+
+export function allocate(game, key) {
+  if (!game.attributePoints || !Object.hasOwn(ATTRIBUTES, key)) return false;
+  game.attributePoints -= 1;
+  game.attributes[key] += 1;
+  game.revision += 1;
+  return true;
+}
+
+export function respec(game) {
+  if (game.areaId !== "camp") return false;
+  game.points += Object.values(game.ranks).reduce((sum, rank) => sum + rank, 0);
+  game.attributePoints += Object.values(game.attributes).reduce((sum, value) => sum + value, 0);
+  game.ranks = { ...EMPTY_RANKS };
+  game.attributes = { ...EMPTY_ATTRIBUTES };
+  rest(game);
   return true;
 }
 
@@ -150,23 +198,8 @@ export function drink(game) {
   game.revision += 1;
 }
 
-function gear(game, slot, quality) {
-  const value = QUALITY[quality].value;
-  const names = {
-    weapon: ["备用" + game.role.weapon, "改装" + game.role.weapon, "破雾" + game.role.weapon],
-    shell: ["备用风衣", "护林夹克", "绝缘风衣"],
-    charm: ["应急灯牌", "高频校准器", "脉冲罗盘"],
-  };
-  return {
-    id: game.nextId++, slot, quality, name: names[slot][value - 1],
-    power: slot === "weapon" ? value * 4 + Math.floor(Math.random() * 3) : slot === "charm" ? value * 3 : 0,
-    hp: slot === "shell" ? value * 9 : slot === "charm" ? value * 4 : 0,
-    armor: slot === "shell" ? value * 4 : 0,
-  };
-}
-
-function loot(game, where, slot, quality) {
-  game.pickups.push({ x: where.x, y: where.y, item: gear(game, slot, quality) });
+function loot(game, where, item) {
+  game.pickups.push({ x: where.x, y: where.y, item });
 }
 
 function isBossDown(game) {
@@ -209,7 +242,8 @@ export function interact(game) {
     notify(game, "已补满生命和基础药剂");
   } else if (kind === "cache") {
     game.visit.opened.push(point.id);
-    loot(game, point, point.loot, "tuned");
+    const starter = point.id === "field-kit";
+    loot(game, point, makeGear(game, point.loot, "tuned", starter ? 1 : 2, starter ? "starter" : undefined));
     game.revision += 1;
   } else if (kind === "terminal") {
     if (!isBossDown(game)) return notify(game, "干扰仍在，先击败失频体");
@@ -247,11 +281,11 @@ function move(game, entity, direction, step) {
   }
 }
 
-function nearest(game, origin, range) {
+function nearest(game, origin, range, excluded) {
   let result = null;
   for (const enemy of game.enemies) {
     const gap = distance(origin, enemy) - enemy.radius;
-    if (enemy.hp > 0 && gap <= range) {
+    if (enemy.hp > 0 && gap <= range && !excluded?.has(enemy.id)) {
       result = enemy;
       range = gap;
     }
@@ -263,10 +297,7 @@ function effect(game, kind, origin, color, radius, life, extra = {}) {
   game.effects.push({ kind, x: origin.x, y: origin.y, color, radius, life, remaining: life, ...extra });
 }
 
-function hit(game, enemy, baseDamage, key) {
-  if (enemy.hp <= 0) return;
-  const multiplier = 1 + (key === "skill" ? 0.20 : 0.12) * game.ranks[key];
-  const damage = Math.round((baseDamage + stats(game).power) * multiplier);
+function hit(game, enemy, damage) {
   enemy.hp = Math.max(0, enemy.hp - damage);
   enemy.active = true;
   enemy.flash = 0.10;
@@ -278,62 +309,80 @@ function hit(game, enemy, baseDamage, key) {
     game.xp -= neededXp(game.level);
     game.level += 1;
     game.points += 1;
+    game.attributePoints += ATTRIBUTE_GAIN;
     game.player.hp = Math.min(stats(game).hp, game.player.hp + 26);
-    notify(game, "升到 " + game.level + " 级，背包内可分配技能点");
+    notify(game, "升到 " + game.level + " 级，可分配属性和天赋");
   }
-  const roll = Math.random();
-  if (enemy.type === "boss") loot(game, enemy, "charm", "rare");
-  else if (enemy.type === "elite") loot(game, enemy, "shell", "rare");
-  else if (roll < 0.32) {
-    const slot = ["weapon", "shell", "charm"][Math.floor(Math.random() * 3)];
-    loot(game, enemy, slot, Math.random() < 0.29 ? "tuned" : "standard");
-  } else if (roll < 0.53) game.pickups.push({ x: enemy.x, y: enemy.y });
+  const result = lootRoll(game, enemy.type);
+  if (result?.gear) loot(game, enemy, result.gear);
+  else if (result?.potion) game.pickups.push({ x: enemy.x, y: enemy.y });
   effect(game, "ring", enemy, "#b9d4c6", enemy.radius + 16, 0.30);
   game.revision += 1;
 }
 
-function bolt(game, origin, direction, action, key, radius) {
+function refill(game, amount) {
+  if (!amount) return;
+  game.player.energy = Math.min(stats(game).energy, game.player.energy + amount);
+}
+
+function bolt(game, origin, direction, action, radius) {
   game.bolts.push({
     x: origin.x, y: origin.y, direction, travel: action.range + radius, damage: action.damage,
-    color: game.role.color, radius, speed: 675, key,
+    color: game.role.color, radius, speed: 675, refill: action.refill, pierce: action.pierce,
+    link: action.link, seen: new Set(),
   });
 }
 
 function areaHit(game, center, action) {
   effect(game, "ring", center, game.role.color, action.radius, 0.46);
+  let landed = false;
   for (const enemy of game.enemies) {
-    if (distance(center, enemy) <= action.radius + enemy.radius) hit(game, enemy, action.damage, "skill");
+    if (enemy.hp <= 0 || distance(center, enemy) > action.radius + enemy.radius) continue;
+    hit(game, enemy, action.damage);
+    landed = true;
   }
+  if (landed) refill(game, action.refill);
 }
 
 function resolveCast(game, cast) {
   const player = game.player;
-  const action = game.role[cast.key];
+  const action = cast.action;
   const target = cast.target?.hp > 0 ? cast.target : nearest(game, player, action.range);
   const aim = target && distance(player, target) > 1 ? vector(player, target) : player.facing;
   player.facing = aim;
   switch (action.kind) {
     case "bolt":
-      bolt(game, player, aim, action, "attack", game.roleId === "taoist" ? 6 : 4);
+      bolt(game, player, aim, action, game.roleId === "taoist" ? 6 : 4);
       break;
-    case "sweep":
-      effect(game, "sweep", player, game.role.color, action.range, 0.21, { angle: Math.atan2(aim.y, aim.x) });
+    case "sweep": {
+      const threshold = action.wide ? 0 : 0.30;
+      effect(game, "sweep", player, game.role.color, action.range, 0.21, {
+        angle: Math.atan2(aim.y, aim.x), spread: Math.acos(threshold),
+      });
+      let landed = false;
       for (const enemy of game.enemies) {
-        if (distance(player, enemy) > action.range + enemy.radius) continue;
+        if (enemy.hp <= 0 || distance(player, enemy) > action.range + enemy.radius) continue;
         const dir = vector(player, enemy);
-        if (dir.x * aim.x + dir.y * aim.y >= 0.30) hit(game, enemy, action.damage, "attack");
+        if (dir.x * aim.x + dir.y * aim.y >= threshold) {
+          hit(game, enemy, action.damage);
+          landed = true;
+        }
       }
+      if (landed) refill(game, action.refill);
       break;
+    }
     case "drone":
-      game.drone = { ...toward(player, { x: -0.7, y: -0.7 }, 35), life: action.duration, cooldown: 0 };
+      game.drone = { ...toward(player, { x: -0.7, y: -0.7 }, 35), life: action.duration, cooldown: 0, action };
       effect(game, "ring", player, game.role.color, 53, 0.35);
       break;
-    case "charge":
-      player.evade = action.range / DODGE.speed;
+    case "charge": {
+      const length = target ? clamp(distance(player, target) + 24, 68, action.range) : action.range;
+      player.evade = length / DODGE.speed;
       player.grace = 0.37;
       player.burst = aim;
-      player.charge = true;
+      player.charge = action;
       break;
+    }
     case "storm":
       areaHit(game, toward(player, aim, target ? Math.min(action.range, distance(player, target)) : 115), action);
       break;
@@ -347,7 +396,7 @@ function updatePlayer(game, dt, input) {
   if (moving > 0.03 && !player.cast && player.evade <= 0) player.facing = direction;
   for (const timer of ["attack", "skill", "dodge", "grace"]) player[timer] = Math.max(0, player[timer] - dt);
   if (input.dodge && player.dodge <= 0 && player.evade <= 0) {
-    player.dodge = DODGE.interval;
+    player.dodge = DODGE.interval / (1 + 0.025 * game.attributes.agility);
     player.evade = DODGE.duration;
     player.grace = Math.max(player.grace, 0.31);
     player.burst = direction;
@@ -359,8 +408,8 @@ function updatePlayer(game, dt, input) {
     move(game, player, player.burst, DODGE.speed * Math.min(dt, player.evade));
     player.evade -= dt;
     if (player.evade <= 0 && player.charge) {
+      areaHit(game, player, player.charge);
       player.charge = false;
-      areaHit(game, player, game.role.skill);
     }
     return;
   }
@@ -372,17 +421,28 @@ function updatePlayer(game, dt, input) {
       player.cast = null;
     }
   }
-  const key = input.skill && player.skill <= 0 ? "skill" : input.attack && player.attack <= 0 ? "attack" : null;
-  if (key && !player.cast && player.evade <= 0) {
-    const action = game.role[key];
-    player.cast = { key, time: action.windup, target: nearest(game, player, action.range) };
-    player[key] = action.interval * (key === "skill" ? 0.92 ** game.ranks.skill : 1);
+  if (player.cast || player.evade > 0) return;
+  let key, action;
+  if (input.skill && player.skill <= 0) {
+    const candidate = actionStats(game, "skill");
+    if (player.energy >= candidate.cost) {
+      action = candidate;
+      key = "skill";
+      player.energy -= candidate.cost;
+    }
   }
+  if (!action && input.attack && player.attack <= 0) {
+    key = "attack";
+    action = actionStats(game, key);
+  }
+  if (!action) return;
+  player.cast = { action, time: action.windup, target: nearest(game, player, action.range) };
+  player[key] = action.interval;
 }
 
 function hurt(game, rawDamage) {
   if (game.player.grace > 0) return;
-  const damage = Math.max(1, Math.round(rawDamage * 100 / (100 + 5 * stats(game).armor)));
+  const damage = Math.max(1, Math.round(rawDamage * mitigation(stats(game).armor)));
   game.player.hp = Math.max(0, game.player.hp - damage);
   game.player.grace = 0.32;
   game.lastHurt = game.time;
@@ -446,10 +506,25 @@ function updateShots(game, dt) {
   for (const shot of game.bolts) {
     Object.assign(shot, toward(shot, shot.direction, shot.speed * dt));
     shot.travel -= shot.speed * dt;
-    const target = nearest(game, shot, shot.radius);
+    const target = nearest(game, shot, shot.radius, shot.seen);
     if (target) {
-      hit(game, target, shot.damage, shot.key);
-      shot.travel = 0;
+      hit(game, target, shot.damage);
+      shot.seen.add(target.id);
+      refill(game, shot.refill);
+      shot.refill = 0;
+      if (shot.link) {
+        const next = nearest(game, target, shot.link, shot.seen);
+        if (next) {
+          hit(game, next, Math.round(shot.damage * 0.55));
+          effect(game, "link", target, shot.color, 0, 0.18, { endX: next.x, endY: next.y });
+        }
+      }
+      if (shot.pierce) {
+        shot.pierce -= 1;
+        shot.damage = Math.round(shot.damage * 0.58);
+      } else {
+        shot.travel = 0;
+      }
     }
   }
   game.bolts = game.bolts.filter(shot => shot.travel > 0);
@@ -465,10 +540,10 @@ function updateShots(game, dt) {
   drone.x += (follow.x - drone.x) * pace;
   drone.y += (follow.y - drone.y) * pace;
   drone.cooldown -= dt;
-  const action = game.role.skill;
+  const action = drone.action;
   const target = nearest(game, drone, action.range);
   if (target && drone.cooldown <= 0) {
-    bolt(game, drone, vector(drone, target), action, "skill", 5);
+    bolt(game, drone, vector(drone, target), action, 5);
     drone.cooldown = action.cadence;
   }
 }
@@ -476,6 +551,8 @@ function updateShots(game, dt) {
 export function tick(game, dt, input) {
   if (game.phase !== "play") return;
   game.time += dt;
+  const total = stats(game);
+  game.player.energy = Math.min(total.energy, game.player.energy + total.regen * dt);
   game.effects = game.effects.filter(fx => (fx.remaining -= dt) > 0);
   updatePlayer(game, dt, input);
   updateShots(game, dt);

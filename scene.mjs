@@ -1,5 +1,5 @@
-import { AREAS, FIRE, QUALITY } from "./content.mjs?v=2";
-import { clamp, distance, objective } from "./simulation.mjs?v=2";
+import { AREAS, FIRE, QUALITY } from "./content.mjs?v=3";
+import { clamp, distance, objective } from "./simulation.mjs?v=3";
 
 const TAU = Math.PI * 2;
 const circle = (ctx, x, y, radius, color) => ellipse(ctx, x, y, radius, radius, color);
@@ -362,7 +362,7 @@ function drawNavigation(ctx, game, camera, width, height, scale) {
   const mapW = width < 500 ? 92 : 120;
   const mapH = mapW * 0.66;
   const mapX = width - mapW - 14;
-  const mapY = height < 470 ? 109 : 122;
+  const mapY = height < 470 ? 106 : 132;
   ctx.fillStyle = "#0b1c19df";
   ctx.beginPath();
   ctx.roundRect(mapX, mapY, mapW, mapH, 7);
@@ -479,8 +479,12 @@ export function makeScene(canvas) {
           ctx.textAlign = "center";
           ctx.font = "bold 21px sans-serif";
           ctx.fillText(fx.damage, fx.x, fx.y - 35 - progress * 28);
+        } else if (fx.kind === "link") {
+          ctx.moveTo(fx.x, fx.y);
+          ctx.lineTo((fx.x + fx.endX) / 2 + 7, (fx.y + fx.endY) / 2 - 8);
+          ctx.lineTo(fx.endX, fx.endY);
         } else if (fx.kind === "sweep") {
-          ctx.arc(fx.x, fx.y, fx.radius * (0.67 + progress * 0.33), fx.angle - 1.24, fx.angle + 1.24);
+          ctx.arc(fx.x, fx.y, fx.radius * (0.67 + progress * 0.33), fx.angle - fx.spread, fx.angle + fx.spread);
         } else {
           ctx.arc(fx.x, fx.y, fx.radius * (0.3 + progress * 0.7), 0, TAU);
         }

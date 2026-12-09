@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#101918">
   <meta name="description" content="从现代露营地出发，探索雾松步道和旧观测站的原创动作 RPG。">
   <title>松径夜巡 · Campfire Watch</title>
-  <link rel="stylesheet" href="./style.css?v=2">
-  <script type="module" src="./game.mjs?v=2"></script>
+  <link rel="stylesheet" href="./style.css?v=3">
+  <script type="module" src="./game.mjs?v=3"></script>
 </head>
 <body>
   <main>
@@ -44,13 +44,15 @@
         <div class="hud-left">
           <div class="hud-line"><strong id="role"></strong><span id="health-text"></span></div>
           <div class="meter" aria-hidden="true"><i id="health"></i></div>
+          <div class="hud-line energy-line"><span>能量</span><span id="energy-text"></span></div>
+          <div class="meter energy-meter" aria-hidden="true"><i id="energy-bar"></i></div>
           <div class="hud-line xp-line"><span id="level"></span><span id="xp-text"></span></div>
           <div class="meter xp-meter" aria-hidden="true"><i id="xp-bar"></i></div>
         </div>
         <div class="hud-right">
           <span id="area-label" class="area-label"></span>
           <button id="pause" class="pause" aria-label="暂停"><span aria-hidden="true">Ⅱ</span></button>
-          <button id="bag" class="bag" aria-label="背包与技能">背包 <span id="unspent" hidden></span></button>
+          <button id="bag" class="bag" aria-label="背包、属性与天赋">背包 <span id="unspent" hidden></span></button>
         </div>
       </header>
       <p class="objective"><span aria-hidden="true">◆</span> <span id="quest"></span></p>
@@ -80,16 +82,32 @@
           <div class="inventory-top">
             <div>
               <p class="eyebrow">行动装备</p>
-              <h2 id="inventory-title">背包与技能</h2>
+              <h2 id="inventory-title">角色装备</h2>
             </div>
             <button id="close-bag" class="secondary">返回</button>
           </div>
           <p id="inventory-stats" class="inventory-stats"></p>
-          <div id="equipment" class="equipment"></div>
-          <h3 id="points-title"></h3>
-          <div id="skills" class="inventory-skills"></div>
-          <h3 id="bag-title"></h3>
-          <div id="items" class="inventory-items"></div>
+          <div id="inventory-tabs" class="inventory-tabs" aria-label="角色面板">
+            <button type="button" data-tab="gear">装备</button>
+            <button type="button" data-tab="attributes">属性</button>
+            <button type="button" data-tab="talents">天赋</button>
+          </div>
+          <div id="gear-page">
+            <div id="equipment" class="equipment"></div>
+            <p id="drop-status" class="drop-status"></p>
+            <h3 id="bag-title"></h3>
+            <div id="items" class="inventory-items"></div>
+          </div>
+          <div id="attributes-page" hidden>
+            <h3 id="attribute-title"></h3>
+            <div id="attributes" class="inventory-skills"></div>
+            <button id="respec" class="secondary respec">重置属性和天赋</button>
+            <p id="respec-note" class="drop-status"></p>
+          </div>
+          <div id="talents-page" hidden>
+            <h3 id="points-title"></h3>
+            <div id="skills" class="inventory-skills talent-tree"></div>
+          </div>
         </div>
       </section>
     </section>
