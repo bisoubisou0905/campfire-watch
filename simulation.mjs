@@ -1,8 +1,8 @@
-import { AREAS, ENEMIES, FIRE, ROLES } from "./content.mjs?v=3";
+import { AREAS, ENEMIES, FIRE, ROLES } from "./content.mjs?v=4";
 import {
   ATTRIBUTE_GAIN, ATTRIBUTES, EMPTY_ATTRIBUTES, EMPTY_RANKS, TALENT_CAPS, actionStats, lootRoll, makeGear,
   mitigation, stats, talentTree,
-} from "./growth.mjs?v=3";
+} from "./growth.mjs?v=4";
 
 export const STEP = 1 / 60;
 const DODGE = { duration: 0.18, speed: 685, interval: 2.0 };
@@ -35,7 +35,9 @@ function restore(game, saved) {
     game[key] = saved[key];
   }
   if (saved.version === 3) {
-    for (const key of ["ranks", "attributes", "attributePoints", "misses"]) game[key] = saved[key];
+    game.ranks = { ...EMPTY_RANKS, ...saved.ranks };
+    if (saved.boundSkill === "auxiliary" && game.ranks.auxiliary) game.boundSkill = "auxiliary";
+    for (const key of ["attributes", "attributePoints", "misses"]) game[key] = saved[key];
     return;
   }
   game.attributePoints = ATTRIBUTE_GAIN * (game.level - 1);
@@ -55,7 +57,7 @@ export function createGame(roleId, saved) {
   const game = {
     roleId, role, time: 0, phase: "play", revision: 0, notice: null, nextId: 1,
     visits: newVisits(), level: 1, xp: 0, points: 0, ranks: { ...EMPTY_RANKS },
-    attributes: { ...EMPTY_ATTRIBUTES }, attributePoints: 0, misses: 0,
+    attributes: { ...EMPTY_ATTRIBUTES }, attributePoints: 0, misses: 0, boundSkill: "skill",
     bag: [], equipment: {}, potions: 3, complete: false,
     player: { radius: 14, facing: { x: 0, y: -1 }, move: 0 },
   };
@@ -68,7 +70,7 @@ export function createGame(roleId, saved) {
 export function snapshot(game) {
   const saved = { version: 3 };
   for (const key of ["roleId", "visits", "level", "xp", "points", "ranks", "bag", "equipment", "potions", "complete", "nextId",
-    "attributes", "attributePoints", "misses"]) {
+    "attributes", "attributePoints", "misses", "boundSkill"]) {
     saved[key] = game[key];
   }
   return saved;
@@ -81,7 +83,7 @@ function makeEnemy(tuple, index) {
   const spec = ENEMIES[type];
   return {
     id: index, type, spec, x, y, home: { x, y }, hp: spec.hp, radius: spec.radius,
-    active: false, cooldown: 0.25, strike: null, flash: 0, time: 0, facing: { x: 0, y: 1 }, frenzied: false,
+    active: false, cooldown: 0.25, strike: null, flash: 0, time: 0, facing: { x: 0, y: 1 }, frenzied: false, slow: 0,
   };
 }
 
@@ -137,10 +139,23 @@ export function equip(game, id) {
   const previous = game.equipment[item.slot];
   if (previous) game.bag.splice(index, 0, previous);
   game.equipment[item.slot] = item;
+  equipmentChanged(game);
+  return true;
+}
+
+function equipmentChanged(game) {
   const total = stats(game);
   game.player.hp = Math.min(game.player.hp, total.hp);
   game.player.energy = Math.min(game.player.energy, total.energy);
   game.revision += 1;
+}
+
+export function unequip(game, slot) {
+  const item = game.equipment[slot];
+  if (!item || game.bag.length >= BAG_LIMIT) return false;
+  game.bag.push(item);
+  delete game.equipment[slot];
+  equipmentChanged(game);
   return true;
 }
 
@@ -156,7 +171,8 @@ export function talentRule(game, key, tree = talentTree(game.roleId)) {
   const talent = Object.hasOwn(tree, key) ? tree[key] : null;
   if (!talent) return "未找到天赋";
   if (game.ranks[key] >= talent.max) return "已满级";
-  if (game.level < talent.level) return `角色 Lv. ${talent.level} 解锁`;
+  const required = talent.level + game.ranks[key];
+  if (game.level < required) return `需要角色 Lv.${required}`;
   const missing = talent.needs?.filter(parent => !game.ranks[parent]);
   if (missing?.length) return "前置 " + missing.map(parent => tree[parent].name).join("、");
   return game.points ? "" : "需要天赋点";
@@ -166,6 +182,13 @@ export function train(game, key) {
   if (talentRule(game, key)) return false;
   game.points -= 1;
   game.ranks[key] += 1;
+  game.revision += 1;
+  return true;
+}
+
+export function bindSkill(game, key) {
+  if (key !== "skill" && !(key === "auxiliary" && game.ranks.auxiliary)) return false;
+  game.boundSkill = key;
   game.revision += 1;
   return true;
 }
@@ -184,6 +207,7 @@ export function respec(game) {
   game.attributePoints += Object.values(game.attributes).reduce((sum, value) => sum + value, 0);
   game.ranks = { ...EMPTY_RANKS };
   game.attributes = { ...EMPTY_ATTRIBUTES };
+  game.boundSkill = "skill";
   rest(game);
   return true;
 }
@@ -293,6 +317,13 @@ function nearest(game, origin, range, excluded) {
   return result;
 }
 
+export function combatFocus(game) {
+  const locked = game.player.cast?.target;
+  if (locked?.hp > 0) return locked;
+  const target = nearest(game, game.player, Math.max(game.role.attack.range, game.role.skill.range));
+  return target?.active ? target : null;
+}
+
 function effect(game, kind, origin, color, radius, life, extra = {}) {
   game.effects.push({ kind, x: origin.x, y: origin.y, color, radius, life, remaining: life, ...extra });
 }
@@ -339,6 +370,8 @@ function areaHit(game, center, action) {
   for (const enemy of game.enemies) {
     if (enemy.hp <= 0 || distance(center, enemy) > action.radius + enemy.radius) continue;
     hit(game, enemy, action.damage);
+    if (action.slow) enemy.slow = Math.max(enemy.slow, action.slow);
+    if (action.interrupt && enemy.type !== "boss") enemy.strike = null;
     landed = true;
   }
   if (landed) refill(game, action.refill);
@@ -385,6 +418,10 @@ function resolveCast(game, cast) {
     }
     case "storm":
       areaHit(game, toward(player, aim, target ? Math.min(action.range, distance(player, target)) : 115), action);
+      break;
+    case "pulse":
+      if (action.grace) player.grace = Math.max(player.grace, action.grace);
+      areaHit(game, player, action);
       break;
   }
 }
@@ -466,6 +503,7 @@ function updateEnemy(game, enemy, dt) {
   enemy.time += dt;
   enemy.flash = Math.max(0, enemy.flash - dt);
   enemy.cooldown = Math.max(0, enemy.cooldown - dt);
+  enemy.slow = Math.max(0, enemy.slow - dt);
   if (enemy.strike) return enemyStrike(game, enemy, dt);
   if (gap <= spec.aggro) enemy.active = true;
   else if (distance(enemy, enemy.home) > spec.aggro + 120 && gap > spec.aggro + 150) enemy.active = false;
@@ -499,7 +537,7 @@ function updateEnemy(game, enemy, dt) {
     direction.x += away.x * 0.38;
     direction.y += away.y * 0.38;
   }
-  move(game, enemy, direction, spec.speed * dt * (frenzied ? 1.15 : 1));
+  move(game, enemy, direction, spec.speed * dt * (frenzied ? 1.15 : 1) * (enemy.slow ? 0.65 : 1));
 }
 
 function updateShots(game, dt) {

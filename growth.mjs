@@ -1,4 +1,4 @@
-import { ROLES } from "./content.mjs?v=3";
+import { ROLES } from "./content.mjs?v=4";
 
 export const ATTRIBUTE_GAIN = 3;
 export const ATTRIBUTES = {
@@ -8,34 +8,56 @@ export const ATTRIBUTES = {
   focus: { name: "专注", description: "每点技能伤害 +5%，能量上限 +5，回能 +0.45/秒" },
 };
 export const EMPTY_ATTRIBUTES = { strength: 0, agility: 0, vitality: 0, focus: 0 };
-export const EMPTY_RANKS = { attack: 0, skill: 0, technique: 0, efficiency: 0, synergy: 0 };
+export const EMPTY_RANKS = {
+  attack: 0, skill: 0, technique: 0, efficiency: 0, synergy: 0, rhythm: 0, reserve: 0, shelter: 0, survey: 0, auxiliary: 0,
+};
 export const TALENT_CAPS = { attack: 3, skill: 3 };
 const styles = {
-  taoist: { technique: ["贯雾符", "飞符可穿过一个敌人，对第二个目标造成 58% 伤害"],
-    efficiency: ["扩雷阵", "雷阵半径扩大到 134，消耗减少 3 点能量"] },
-  athlete: { technique: ["半圆横扫", "横扫扩大到正面 180°"],
-    efficiency: ["回身冲锋", "冲锋落点范围 +15%，命中时返还 5 点能量"] },
-  technician: { technique: ["跳频脉冲", "脉冲命中后可跳向一名附近敌人，造成 55% 伤害"],
-    efficiency: ["备用电池", "无人机多工作 2 秒，开火间隔缩短到 0.47 秒"] },
+  taoist: { branches: ["符术", "雷法", "巡山"], attackMark: "符", skillMark: "雷",
+    technique: ["贯雾符", "飞符可穿过一个敌人，对第二个目标造成 58% 伤害"],
+    efficiency: ["扩雷阵", "雷阵半径扩大到 134，消耗减少 3 点能量"],
+    auxiliary: "环身释放印记，击中敌人的移速降为 65%，持续 2.4 秒。" },
+  athlete: { branches: ["近身", "冲阵", "体能"], attackMark: "扫", skillMark: "冲",
+    technique: ["半圆横扫", "横扫扩大到正面 180°"],
+    efficiency: ["回身冲锋", "冲锋落点范围 +15%，命中时返还 5 点能量"],
+    auxiliary: "在当前位置释放震荡，打伤近身敌人并获得 0.85 秒免伤。" },
+  technician: { branches: ["脉冲", "机组", "巡护"], attackMark: "脉", skillMark: "机",
+    technique: ["跳频脉冲", "脉冲命中后可跳向一名附近敌人，造成 55% 伤害"],
+    efficiency: ["备用电池", "无人机多工作 2 秒，开火间隔缩短到 0.47 秒"],
+    auxiliary: "向周围释放干扰，命中时打断非首领敌人的攻击前摇。" },
 };
+
+export function talentBranches(roleId) {
+  const [attack, skill, field] = styles[roleId].branches;
+  return [
+    { id: "attack", name: attack, nodes: ["attack", "technique", "rhythm"] },
+    { id: "skill", name: skill, nodes: ["skill", "efficiency", "reserve", "auxiliary"] },
+    { id: "field", name: field, nodes: ["shelter", "survey", "synergy"] },
+  ];
+}
 
 export function talentTree(roleId) {
   const style = styles[roleId];
   return {
-    attack: { name: "熟练动作", description: "每硬点普攻伤害 +10%", level: 2, max: TALENT_CAPS.attack },
-    skill: { name: "职业专精", description: "每级技能伤害 +16%，冷却乘 0.94", level: 2, max: TALENT_CAPS.skill },
-    technique: { name: style.technique[0], description: style.technique[1], level: 3, max: 1, needs: ["attack"] },
-    efficiency: { name: style.efficiency[0], description: style.efficiency[1], level: 3, max: 1, needs: ["skill"] },
-    synergy: { name: "协同训练", description: "熟练动作每个硬点额外提高 7% 技能伤害", level: 4, max: 1, needs: ["attack", "skill"] },
+    attack: { name: "熟练动作", mark: style.attackMark, description: "每硬点普攻伤害 +10%", level: 2, max: TALENT_CAPS.attack },
+    skill: { name: "职业专精", mark: style.skillMark, description: "每级技能伤害 +16%，冷却乘 0.94", level: 2, max: TALENT_CAPS.skill },
+    technique: { name: style.technique[0], mark: "形", description: style.technique[1], level: 3, max: 1, needs: ["attack"] },
+    rhythm: { name: "连击节奏", mark: "速", description: "每硬点攻速 +7%", level: 3, max: 2, needs: ["attack"] },
+    efficiency: { name: style.efficiency[0], mark: "展", description: style.efficiency[1], level: 3, max: 1, needs: ["skill"] },
+    auxiliary: { name: ROLES[roleId].auxiliary.name, mark: "式", description: style.auxiliary, level: 4, max: 1, needs: ["efficiency"] },
+    reserve: { name: "节能调校", mark: "省", description: "每硬点使职业技能少消耗 3 点能量", level: 3, max: 2, needs: ["skill"] },
+    shelter: { name: "野外准备", mark: "备", description: "每硬点增加 8 点生命上限和 1 点护甲", level: 2, max: 2 },
+    survey: { name: "辨识踪迹", mark: "寻", description: "每硬点增加 8 点勘探，只提升已掉装备的品质", level: 3, max: 2, needs: ["shelter"] },
+    synergy: { name: "协同训练", mark: "合", description: "熟练动作每个硬点额外提高 7% 技能伤害", level: 4, max: 1, needs: ["attack", "skill"] },
   };
 }
 
 export function stats(game, equipment = game.equipment) {
   const attr = game.attributes;
   const total = {
-    hp: game.role.hp + (game.level - 1) * 8 + 7 * attr.vitality, armor: 0,
-    impact: 4 * attr.strength, tempo: 4 * attr.agility, signal: 5 * attr.focus,
-    energy: 36 + 5 * attr.focus, regen: 2.25 + 0.45 * attr.focus, skillLevel: 0, survey: 0,
+    hp: game.role.hp + (game.level - 1) * 8 + 7 * attr.vitality + 8 * game.ranks.shelter, armor: game.ranks.shelter,
+    impact: 4 * attr.strength, tempo: 4 * attr.agility + 7 * game.ranks.rhythm, signal: 5 * attr.focus,
+    energy: 36 + 5 * attr.focus, regen: 2.25 + 0.45 * attr.focus, skillLevel: 0, survey: 8 * game.ranks.survey,
   };
   for (const item of Object.values(equipment)) {
     for (const [key, value] of Object.entries(item.mods)) total[key] += value;
@@ -48,7 +70,8 @@ export function mitigation(armor) {
 }
 
 export function actionStats(game, key, total = stats(game)) {
-  const action = { ...game.role[key] };
+  const source = key === "skill" && game.boundSkill === "auxiliary" ? "auxiliary" : key;
+  const action = { ...game.role[source] };
   if (key === "attack") {
     action.damage = Math.round(action.damage * (1 + (total.impact + 10 * game.ranks.attack) / 100));
     action.interval /= 1 + total.tempo / 100;
@@ -75,6 +98,7 @@ export function actionStats(game, key, total = stats(game)) {
     action.duration += 2;
     action.cadence = 0.47;
   }
+  action.cost -= 3 * game.ranks.reserve;
   return action;
 }
 

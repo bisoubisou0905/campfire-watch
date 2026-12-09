@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#101918">
   <meta name="description" content="从现代露营地出发，探索雾松步道和旧观测站的原创动作 RPG。">
   <title>松径夜巡 · Campfire Watch</title>
-  <link rel="stylesheet" href="./style.css?v=3.1">
-  <script type="module" src="./game.mjs?v=3.1"></script>
+  <link rel="stylesheet" href="./style.css?v=4">
+  <script type="module" src="./game.mjs?v=4"></script>
 </head>
 <body>
   <main>
@@ -40,36 +40,54 @@
     </section>
     <section id="arena" class="arena" aria-label="松径露营地" hidden>
       <canvas id="world" tabindex="-1" aria-label="松径夜巡场景"></canvas>
-      <header class="hud">
-        <div class="hud-left">
-          <div class="hud-line"><strong id="role"></strong><span id="health-text"></span></div>
-          <div class="meter" aria-hidden="true"><i id="health"></i></div>
-          <div class="hud-line energy-line"><span>能量</span><span id="energy-text"></span></div>
-          <div class="meter energy-meter" aria-hidden="true"><i id="energy-bar"></i></div>
-          <div class="hud-line xp-line"><span id="level"></span><span id="xp-text"></span></div>
-          <div class="meter xp-meter" aria-hidden="true"><i id="xp-bar"></i></div>
+      <header id="field-header" class="field-header">
+        <div class="mission">
+          <p id="area-label" class="area-label"></p>
+          <p class="objective"><span aria-hidden="true">◆</span> <span id="quest"></span></p>
         </div>
-        <div class="hud-right">
-          <span id="area-label" class="area-label"></span>
+        <div class="field-tools">
+          <button id="map-button" class="map-button" aria-label="展开地图">
+            <canvas id="radar" width="114" height="69" aria-hidden="true"></canvas>
+            <span>地图 <kbd>M</kbd></span>
+          </button>
           <button id="pause" class="pause" aria-label="暂停"><span aria-hidden="true">Ⅱ</span></button>
-          <button id="bag" class="bag" aria-label="背包、属性与天赋">背包 <span id="unspent" hidden></span></button>
         </div>
       </header>
-      <p class="objective"><span aria-hidden="true">◆</span> <span id="quest"></span></p>
+      <div id="target-status" class="target-status" hidden>
+        <div><strong id="target-name"></strong><span id="target-kind"></span></div>
+        <div class="meter target-meter" aria-hidden="true"><i id="target-health"></i></div>
+      </div>
       <div id="notice" class="notice" role="status" aria-live="polite"></div>
       <div id="controls" class="controls">
-        <div id="stick" class="joystick" aria-label="移动摇杆"><i id="nub"></i></div>
-        <div class="actions">
-          <div class="utilities">
-            <button id="interact" class="utility" data-action="interact" hidden><span id="interaction"></span><small>E</small></button>
-            <button id="potion" class="utility potion" data-action="potion">急救 <span id="potions"></span><small>Q</small></button>
+        <button id="interact" class="context-action" data-action="interact" hidden>
+          <span id="context-mark" class="context-mark" aria-hidden="true">↗</span><span id="interaction"></span><kbd>E</kbd>
+        </button>
+        <div class="control-row">
+          <div id="stick" class="joystick" aria-label="移动摇杆"><i id="nub"></i></div>
+          <div class="actions" aria-label="战斗动作">
+            <button id="dodge" class="action dodge" data-action="dodge"><span>闪避</span><small id="dodge-cd"></small></button>
+            <button id="potion" class="action potion" data-action="potion" aria-label="使用急救剂"><span>急救</span><small id="potions"></small></button>
+            <button id="skill" class="action skill" data-action="skill"><span id="skill-label">技能</span><small id="skill-cd"></small></button>
+            <button id="attack" class="action attack" data-action="attack"><span id="attack-label">普攻</span><small id="attack-key">J</small></button>
           </div>
-          <button id="dodge" class="action dodge" data-action="dodge">闪避 <small id="dodge-cd">空格</small></button>
-          <button id="skill" class="action skill" data-action="skill"><span id="skill-label">技能</span> <small id="skill-cd">K</small></button>
-          <button id="attack" class="action attack" data-action="attack">普攻 <small>J</small></button>
+        </div>
+        <div class="field-dock">
+          <div class="vitals">
+            <div class="vitals-title"><strong id="role"></strong><span id="level"></span></div>
+            <div class="resources">
+              <div><div class="hud-line"><span>生命</span><span id="health-text"></span></div><div class="meter" aria-hidden="true"><i id="health"></i></div></div>
+              <div><div class="hud-line"><span>能量</span><span id="energy-text"></span></div><div class="meter energy-meter" aria-hidden="true"><i id="energy-bar"></i></div></div>
+            </div>
+            <div class="xp-track" aria-label="升级经验"><i id="xp-bar"></i><span id="xp-text"></span></div>
+          </div>
+          <nav class="quick-nav" aria-label="角色面板">
+            <button id="character" aria-label="人物与属性">人物 <span id="attr-count" hidden></span></button>
+            <button id="bag" aria-label="背包与装备">背包</button>
+            <button id="talent" aria-label="打开天赋树">天赋 <span id="unspent" hidden></span></button>
+          </nav>
         </div>
       </div>
-      <section id="panel" class="panel-overlay" aria-labelledby="panel-title" hidden>
+      <section id="panel" class="panel-overlay" role="dialog" aria-modal="true" aria-labelledby="panel-title" hidden>
         <div class="panel">
           <p id="panel-tag" class="eyebrow"></p>
           <h2 id="panel-title"></h2>
@@ -77,36 +95,52 @@
           <div id="panel-options" class="panel-options"></div>
         </div>
       </section>
-      <section id="inventory" class="panel-overlay" aria-labelledby="inventory-title" hidden>
+      <section id="map-panel" class="panel-overlay map-overlay" role="dialog" aria-modal="true" aria-labelledby="map-title" hidden>
+        <div class="panel map-panel">
+          <div class="inventory-top">
+            <h2 id="map-title"></h2>
+            <button id="close-map" class="secondary">返回</button>
+          </div>
+          <canvas id="survey-map" width="680" height="430" aria-label="当前区域路线"></canvas>
+          <p id="map-goal" class="map-goal"></p>
+          <p class="map-legend"><span>● 角色</span><span>◆ 任务目标</span><span>□ 出口</span></p>
+        </div>
+      </section>
+      <section id="inventory" class="panel-overlay character-overlay" role="dialog" aria-modal="true" aria-labelledby="inventory-title" hidden>
         <div class="panel inventory">
           <div class="inventory-top">
             <div>
-              <p class="eyebrow">行动装备</p>
-              <h2 id="inventory-title">角色装备</h2>
+              <p id="inventory-role" class="eyebrow"></p>
+              <h2 id="inventory-title">装备</h2>
             </div>
             <button id="close-bag" class="secondary">返回</button>
           </div>
-          <p id="inventory-stats" class="inventory-stats"></p>
           <div id="inventory-tabs" class="inventory-tabs" aria-label="角色面板">
             <button type="button" data-tab="gear">装备</button>
-            <button type="button" data-tab="attributes">属性</button>
+            <button type="button" data-tab="attributes">人物</button>
             <button type="button" data-tab="talents">天赋</button>
           </div>
           <div id="gear-page">
             <div id="equipment" class="equipment"></div>
-            <p id="drop-status" class="drop-status"></p>
             <h3 id="bag-title"></h3>
             <div id="items" class="inventory-items"></div>
+            <div id="item-detail" class="item-detail"></div>
           </div>
           <div id="attributes-page" hidden>
+            <div id="inventory-stats" class="inventory-stats"></div>
             <h3 id="attribute-title"></h3>
             <div id="attributes" class="inventory-skills"></div>
             <button id="respec" class="secondary respec">重置属性和天赋</button>
             <p id="respec-note" class="drop-status"></p>
           </div>
           <div id="talents-page" hidden>
-            <h3 id="points-title"></h3>
-            <div id="skills" class="inventory-skills talent-tree"></div>
+            <div class="talent-head"><h3 id="points-title"></h3><span id="skill-bonus"></span></div>
+            <nav id="branch-tabs" class="branch-tabs" aria-label="天赋分支"></nav>
+            <div id="skills" class="talent-tree">
+              <canvas id="talent-edges" aria-hidden="true"></canvas>
+              <div id="talent-nodes" class="talent-nodes"></div>
+            </div>
+            <div id="talent-detail" class="talent-detail"></div>
           </div>
         </div>
       </section>

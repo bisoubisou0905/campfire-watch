@@ -4,18 +4,21 @@ export const ROLES = {
     hp: 92, speed: 233, weapon: "符匣", skillLabel: "雷阵",
     attack: { kind: "bolt", name: "飞符", windup: 0.12, interval: 0.51, damage: 23, range: 356 },
     skill: { kind: "storm", name: "引雷阵", windup: 0.23, interval: 5.2, damage: 49, range: 236, radius: 106, cost: 19 },
+    auxiliary: { kind: "pulse", name: "定风印", windup: 0.18, interval: 5.8, damage: 32, range: 0, radius: 143, cost: 16, slow: 2.4 },
   },
   athlete: {
     name: "体育生", symbol: "冲", color: "#ffc377", description: "近身横扫 · 冲过怪群",
     hp: 128, speed: 258, weapon: "训练棍", skillLabel: "冲锋",
     attack: { kind: "sweep", name: "横扫", windup: 0.10, interval: 0.45, damage: 33, range: 91 },
     skill: { kind: "charge", name: "冲锋", windup: 0.09, interval: 4.6, damage: 45, range: 146, radius: 92, cost: 16 },
+    auxiliary: { kind: "pulse", name: "稳步架势", windup: 0.08, interval: 5.5, damage: 34, range: 0, radius: 82, cost: 14, grace: 0.85 },
   },
   technician: {
     name: "营地技师", symbol: "械", color: "#e0b2f9", description: "快射脉冲 · 随行侦测无人机",
     hp: 107, speed: 231, weapon: "脉冲器", skillLabel: "无人机",
     attack: { kind: "bolt", name: "脉冲", windup: 0.07, interval: 0.30, damage: 13, range: 315 },
     skill: { kind: "drone", name: "随行无人机", windup: 0.18, interval: 8.1, damage: 15, range: 285, duration: 6, cadence: 0.53, cost: 23 },
+    auxiliary: { kind: "pulse", name: "干扰环", windup: 0.13, interval: 5.8, damage: 36, range: 0, radius: 130, cost: 18, interrupt: true },
   },
 };
 

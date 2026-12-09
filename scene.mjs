@@ -1,5 +1,5 @@
-import { AREAS, FIRE, QUALITY } from "./content.mjs?v=3";
-import { clamp, distance, objective } from "./simulation.mjs?v=3";
+import { AREAS, FIRE, QUALITY } from "./content.mjs?v=4";
+import { clamp, distance, objective } from "./simulation.mjs?v=4";
 
 const TAU = Math.PI * 2;
 const circle = (ctx, x, y, radius, color) => ellipse(ctx, x, y, radius, radius, color);
@@ -348,7 +348,7 @@ function drawNavigation(ctx, game, camera, width, height, scale) {
     const x = (point.x - camera.x) * scale + width / 2;
     const y = (point.y - camera.y) * scale + height / 2;
     const edgeX = clamp(x, 22, width - 22);
-    const edgeY = clamp(y, 146, height - 115);
+    const edgeY = clamp(y, width < 600 ? 118 : 106, height - (height > 460 ? 204 : 113));
     if (edgeX !== x || edgeY !== y) {
       ctx.save();
       ctx.translate(edgeX, edgeY);
@@ -359,22 +359,59 @@ function drawNavigation(ctx, game, camera, width, height, scale) {
     }
   }
 
-  const mapW = width < 500 ? 92 : 120;
-  const mapH = mapW * 0.66;
-  const mapX = width - mapW - 14;
-  const mapY = height < 470 ? 106 : 132;
-  ctx.fillStyle = "#0b1c19df";
-  ctx.beginPath();
-  ctx.roundRect(mapX, mapY, mapW, mapH, 7);
-  ctx.fill();
-  ctx.strokeStyle = "#a7c4af66";
-  ctx.stroke();
-  const map = (item, color, radius) => circle(ctx, mapX + 6 + item.x / game.area.width * (mapW - 12),
-    mapY + 6 + item.y / game.area.height * (mapH - 12), radius, color);
-  for (const prop of game.area.props) map(prop, "#516d60", 2);
-  for (const enemy of game.enemies) if (enemy.active) map(enemy, "#e7857c", 2.3);
-  if (point) map(point, "#f4d482", 3);
-  map(game.player, "#cdf7da", 3.4);
+}
+
+const routes = {
+  camp: [[[66, 570], [304, 476], [438, 391], [542, 370], [704, 404], [827, 364], [930, 265], [1057, 233]],
+    [[433, 34], [501, 230], [542, 370], [589, 552], [676, 725]]],
+  trail: [[[174, 879], [383, 778], [593, 687], [658, 603], [813, 488], [1066, 432], [1210, 327], [1350, 178]],
+    [[658, 603], [799, 671], [926, 768], [1040, 803]]],
+  station: [[[577, 708], [575, 144]], [[310, 550], [575, 550], [844, 539]], [[300, 212], [575, 212], [854, 216]]],
+};
+
+export function drawMap(canvas, game, expanded = false) {
+  const ctx = canvas.getContext("2d");
+  const { width, height } = canvas;
+  const margin = expanded ? 33 : 6;
+  const scale = Math.min((width - 2 * margin) / game.area.width, (height - 2 * margin) / game.area.height);
+  const offsetX = (width - game.area.width * scale) / 2;
+  const offsetY = (height - game.area.height * scale) / 2;
+  const plot = ([x, y]) => [offsetX + scale * x, offsetY + scale * y];
+  ctx.fillStyle = "#0f201e";
+  ctx.fillRect(0, 0, width, height);
+  const interval = expanded ? 42 : 16;
+  for (let x = 0; x < width; x += interval) line(ctx, "#203731", 1, [x, 0], [x, height]);
+  for (let y = 0; y < height; y += interval) line(ctx, "#203731", 1, [0, y], [width, y]);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  for (const route of routes[game.areaId]) {
+    line(ctx, "#486059", expanded ? 12 : 3.6, ...route.map(plot));
+    if (expanded) line(ctx, "#779082", 2, ...route.map(plot));
+  }
+  const goal = objective(game).point;
+  for (const landmark of game.area.landmarks) {
+    if (landmark.kind !== "exit" || landmark === goal) continue;
+    const [x, y] = plot([landmark.x, landmark.y]);
+    const box = expanded ? 10 : 4;
+    ctx.strokeStyle = "#acc3b5";
+    ctx.lineWidth = expanded ? 2 : 1;
+    ctx.strokeRect(x - box / 2, y - box / 2, box, box);
+  }
+  if (goal) {
+    const [x, y] = plot([goal.x, goal.y]);
+    const size = expanded ? 9 : 3.7;
+    polygon(ctx, "#f6c582", [[x, y - size], [x + size, y], [x, y + size], [x - size, y]]);
+  }
+  const [playerX, playerY] = plot([game.player.x, game.player.y]);
+  const radius = expanded ? 7 : 3.1;
+  circle(ctx, playerX, playerY, radius + 1.5, "#182c27");
+  circle(ctx, playerX, playerY, radius, "#9af3d6");
+  if (expanded) {
+    ctx.font = "bold 18px sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#c6d7c6";
+    ctx.fillText("北 ↑", width - 19, 30);
+  }
 }
 
 export function makeScene(canvas) {
@@ -397,7 +434,7 @@ export function makeScene(canvas) {
     toWorld(x, y) {
       return { x: camera.x + (x - view.width / 2) / zoom, y: camera.y + (y - view.height / 2) / zoom };
     },
-    draw(game) {
+    draw(game, context, target) {
       const { width, height, ratio } = view;
       if (!width || !height) return;
       const scale = clamp(Math.min(width / 890, height / 648), width < 600 ? 0.76 : 0.70, 1.34);
@@ -425,6 +462,18 @@ export function makeScene(canvas) {
       if (game.areaId === "camp") drawFire(ctx, game);
       for (const point of area.landmarks) drawLandmark(ctx, point, game.visit.opened.includes(point.id));
 
+      for (const [point, color, radius] of [
+        [target, "#f5a88d", (target?.radius ?? 0) + 7],
+        [context?.point, "#f7d394", context?.kind === "pickup" ? 13 : 29],
+      ]) {
+        if (!point) continue;
+        ctx.beginPath();
+        ctx.ellipse(point.x, point.y + 2, radius, radius * 0.62, 0, 0, TAU);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+      }
+
       for (const enemy of game.enemies) {
         if (!enemy.strike) continue;
         const { point, left, radius, windup } = enemy.strike;
@@ -441,7 +490,7 @@ export function makeScene(canvas) {
         const color = item.item ? QUALITY[item.item.quality].color : "#ff947f";
         glow(ctx, item.x, item.y, 16, color + "66", color + "00");
         polygon(ctx, color, [[item.x, item.y - 8 + bob], [item.x + 5, item.y + bob], [item.x, item.y + 7 + bob], [item.x - 5, item.y + bob]]);
-        if (distance(game.player, item) < 128) {
+        if (item === context?.point || (distance(game.player, item) < 98 && item.item?.quality === "rare")) {
           ctx.textAlign = "center";
           ctx.font = "bold 15px sans-serif";
           ctx.lineWidth = 4;
