@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101918">
-  <meta name="description" content="一款发生在现代露营地的原创动作 RPG 试玩版。">
-  <title>营火防线 · Campfire Watch</title>
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./game.mjs"></script>
+  <meta name="description" content="从现代露营地出发，探索雾松步道和旧观测站的原创动作 RPG。">
+  <title>松径夜巡 · Campfire Watch</title>
+  <link rel="stylesheet" href="./style.css?v=2">
+  <script type="module" src="./game.mjs?v=2"></script>
 </head>
 <body>
   <main>
@@ -19,49 +19,50 @@
         </header>
         <div class="hero">
           <div class="hero-copy">
-            <p class="eyebrow">松径露营地 · 夜班</p>
-            <h1>营火防线</h1>
-            <p>夜雾穿过了警戒线。守住营火，等到天亮。</p>
+            <p class="eyebrow">松径露营地 · 失联调查</p>
+            <h1>松径夜巡</h1>
+            <p>山里的观测站失联了。沿着旧步道，追踪雾中讯号。</p>
           </div>
         </div>
         <section class="loadout" aria-labelledby="loadout-title">
           <div class="loadout-heading">
             <h2 id="loadout-title">选择职业</h2>
-            <span>单人试玩 · 三波防守</span>
+            <span>单人动作 RPG</span>
           </div>
           <div id="classes" class="class-grid" aria-label="职业"></div>
           <div class="launch">
-            <p class="desktop-help"><kbd>WASD</kbd> 移动 <kbd>J</kbd> 普攻 <kbd>K</kbd> 技能 <kbd>空格</kbd> 闪避</p>
-            <p class="touch-help">左手移动，右手普攻、技能和闪避。</p>
-            <button class="primary" id="start">进入营地 <span aria-hidden="true">→</span></button>
+            <p class="desktop-help"><kbd>WASD</kbd> 移动 <kbd>J</kbd> 普攻 <kbd>K</kbd> 技能 <kbd>E</kbd> 互动</p>
+            <p class="touch-help">左手移动。靠近门、箱子或掉落时，点右侧互动。</p>
+            <button class="primary" id="start"><span id="start-label">进入营地</span> <span aria-hidden="true">→</span></button>
           </div>
         </section>
       </div>
     </section>
     <section id="arena" class="arena" aria-label="松径露营地" hidden>
-      <canvas id="world" tabindex="-1" aria-label="松径露营地战斗场景"></canvas>
+      <canvas id="world" tabindex="-1" aria-label="松径夜巡场景"></canvas>
       <header class="hud">
         <div class="hud-left">
           <div class="hud-line"><strong id="role"></strong><span id="health-text"></span></div>
           <div class="meter" aria-hidden="true"><i id="health"></i></div>
-          <div class="hud-line fire-line"><span>营火</span><span id="fire-text"></span></div>
-          <div class="meter fire-meter" aria-hidden="true"><i id="fire-health"></i></div>
+          <div class="hud-line xp-line"><span id="level"></span><span id="xp-text"></span></div>
+          <div class="meter xp-meter" aria-hidden="true"><i id="xp-bar"></i></div>
         </div>
         <div class="hud-right">
-          <span id="wave" class="wave"></span>
-          <span id="salvage" class="salvage"></span>
+          <span id="area-label" class="area-label"></span>
           <button id="pause" class="pause" aria-label="暂停"><span aria-hidden="true">Ⅱ</span></button>
+          <button id="bag" class="bag" aria-label="背包与技能">背包 <span id="unspent" hidden></span></button>
         </div>
       </header>
+      <p class="objective"><span aria-hidden="true">◆</span> <span id="quest"></span></p>
       <div id="notice" class="notice" role="status" aria-live="polite"></div>
-      <div id="camp-ready" class="camp-ready">
-        <p>营地暂时安全。可以先试试移动和技能。</p>
-        <button id="begin-wave" class="primary">开始守夜 <span aria-hidden="true">→</span></button>
-      </div>
       <div id="controls" class="controls">
         <div id="stick" class="joystick" aria-label="移动摇杆"><i id="nub"></i></div>
         <div class="actions">
-          <button id="dodge" class="action dodge" data-action="dodge">闪避 <small id="dodge-cd">␣</small></button>
+          <div class="utilities">
+            <button id="interact" class="utility" data-action="interact" hidden><span id="interaction"></span><small>E</small></button>
+            <button id="potion" class="utility potion" data-action="potion">急救 <span id="potions"></span><small>Q</small></button>
+          </div>
+          <button id="dodge" class="action dodge" data-action="dodge">闪避 <small id="dodge-cd">空格</small></button>
           <button id="skill" class="action skill" data-action="skill"><span id="skill-label">技能</span> <small id="skill-cd">K</small></button>
           <button id="attack" class="action attack" data-action="attack">普攻 <small>J</small></button>
         </div>
@@ -72,6 +73,23 @@
           <h2 id="panel-title"></h2>
           <p id="panel-detail"></p>
           <div id="panel-options" class="panel-options"></div>
+        </div>
+      </section>
+      <section id="inventory" class="panel-overlay" aria-labelledby="inventory-title" hidden>
+        <div class="panel inventory">
+          <div class="inventory-top">
+            <div>
+              <p class="eyebrow">行动装备</p>
+              <h2 id="inventory-title">背包与技能</h2>
+            </div>
+            <button id="close-bag" class="secondary">返回</button>
+          </div>
+          <p id="inventory-stats" class="inventory-stats"></p>
+          <div id="equipment" class="equipment"></div>
+          <h3 id="points-title"></h3>
+          <div id="skills" class="inventory-skills"></div>
+          <h3 id="bag-title"></h3>
+          <div id="items" class="inventory-items"></div>
         </div>
       </section>
     </section>

@@ -1,4 +1,5 @@
-import { FIELD, FIRE, PROPS, clamp } from "./simulation.mjs";
+import { AREAS, FIRE, QUALITY } from "./content.mjs?v=2";
+import { clamp, distance, objective } from "./simulation.mjs?v=2";
 
 const TAU = Math.PI * 2;
 const circle = (ctx, x, y, radius, color) => ellipse(ctx, x, y, radius, radius, color);
@@ -49,26 +50,92 @@ function tree(ctx, x, y, size, shade) {
   ctx.restore();
 }
 
-function drawTerrain() {
+function drawTerrain(areaId) {
+  const field = AREAS[areaId];
   const terrain = document.createElement("canvas");
-  terrain.width = FIELD.width;
-  terrain.height = FIELD.height;
+  terrain.width = field.width;
+  terrain.height = field.height;
   const ctx = terrain.getContext("2d");
   ctx.lineCap = "round";
-  let seed = 9147;
+  let seed = 9147 + field.width;
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   }
 
+  if (areaId === "station") {
+    ctx.fillStyle = "#172120";
+    ctx.fillRect(0, 0, field.width, field.height);
+    ctx.fillStyle = "#39423d";
+    ctx.fillRect(164, 98, 822, 566);
+    ctx.fillRect(456, 610, 238, 142);
+    for (let y = 106; y < 655; y += 44) {
+      for (let x = 171; x < 977; x += 51) {
+        ctx.fillStyle = random() > 0.75 ? "#444f47" : "#3d4841";
+        ctx.fillRect(x, y, 48, 41);
+      }
+    }
+    for (const x of [177, 972]) line(ctx, "#a38a56", 4, [x, 110], [x, 650]);
+    for (const x of [400, 750]) {
+      ctx.setLineDash([15, 14]);
+      line(ctx, "#ab9564", 3, [x, 143], [x, 665]);
+      ctx.setLineDash([]);
+    }
+    for (const x of [325, 825]) {
+      for (const y of [235, 522]) glow(ctx, x, y, 179, "#4fc8c340", "#4fc8c300");
+    }
+    glow(ctx, 575, 240, 276, "#aa71b04d", "#aa71b000");
+    return terrain;
+  }
+
+  if (areaId === "trail") {
+    ctx.fillStyle = "#23382d";
+    ctx.fillRect(0, 0, field.width, field.height);
+    const basin = ctx.createRadialGradient(735, 510, 110, 735, 510, 790);
+    basin.addColorStop(0, "#435746");
+    basin.addColorStop(1, "#182e28");
+    ctx.fillStyle = basin;
+    ctx.fillRect(0, 0, field.width, field.height);
+    ellipse(ctx, 1071, 842, 177, 115, "#203e3b");
+    ctx.strokeStyle = "#727360";
+    ctx.lineWidth = 93;
+    ctx.beginPath();
+    ctx.moveTo(158, 920);
+    ctx.bezierCurveTo(420, 786, 572, 713, 658, 603);
+    ctx.bezierCurveTo(825, 373, 1154, 480, 1372, 148);
+    ctx.stroke();
+    ctx.strokeStyle = "#85826c";
+    ctx.lineWidth = 42;
+    ctx.stroke();
+    ctx.strokeStyle = "#625f4c";
+    ctx.lineWidth = 42;
+    ctx.beginPath();
+    ctx.moveTo(656, 605);
+    ctx.bezierCurveTo(768, 664, 883, 799, 1075, 812);
+    ctx.stroke();
+    for (let i = 0; i < 7200; i += 1) {
+      const x = random() * field.width;
+      const y = random() * field.height;
+      ctx.fillStyle = i % 4 ? "#adbb902f" : "#0c211d40";
+      ctx.fillRect(x, y, 1.4 + random() * 4, 1 + random() * 2);
+    }
+    for (const [cx, cy, rx, ry] of [[252, 269, 200, 198], [799, 155, 230, 104], [1164, 165, 122, 94], [510, 956, 160, 40], [1320, 712, 114, 116]]) {
+      const grove = Array.from({ length: 29 }, () => ({
+        x: cx + (random() * 2 - 1) * rx, y: cy + (random() * 2 - 1) * ry, size: 0.70 + random() * 0.84,
+      })).sort((a, b) => a.y - b.y);
+      for (let i = 0; i < grove.length; i += 1) tree(ctx, grove[i].x, grove[i].y, grove[i].size, i % 2);
+    }
+    return terrain;
+  }
+
   ctx.fillStyle = "#253c32";
-  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+  ctx.fillRect(0, 0, field.width, field.height);
   const clearing = ctx.createRadialGradient(540, 370, 80, 540, 370, 510);
   clearing.addColorStop(0, "#6b6850");
   clearing.addColorStop(0.58, "#405344");
   clearing.addColorStop(1, "#18342c");
   ctx.fillStyle = clearing;
-  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+  ctx.fillRect(0, 0, field.width, field.height);
   ctx.strokeStyle = "#69705a";
   ctx.lineWidth = 76;
   ctx.beginPath();
@@ -90,8 +157,8 @@ function drawTerrain() {
   ellipse(ctx, 539, 370, 92, 73, "#837d65");
 
   for (let i = 0; i < 5200; i += 1) {
-    const x = random() * FIELD.width;
-    const y = random() * FIELD.height;
+    const x = random() * field.width;
+    const y = random() * field.height;
     const length = random() * 4 + 1;
     if (i % 6 === 0) {
       line(ctx, "#9ba77932", 1, [x, y], [x + length, y - length * 1.1]);
@@ -103,8 +170,8 @@ function drawTerrain() {
 
   const trees = [];
   for (let i = 0; i < 178; i += 1) {
-    const x = random() * FIELD.width;
-    const y = 22 + random() * (FIELD.height - 10);
+    const x = random() * field.width;
+    const y = 22 + random() * (field.height - 10);
     if (x > 108 && x < 968 && y > 104 && y < 646) continue;
     if ((x > 390 && x < 480 && y < 120) || (x > 645 && x < 735 && y > 640)) continue;
     trees.push({ x, y, size: 0.54 + random() * 0.9, shade: random() > 0.45 });
@@ -152,6 +219,19 @@ function drawProp(ctx, prop) {
     line(ctx, "#836f53", 1.5, [-22, 0], [23, -4]);
     ctx.fillStyle = "#cbd4a9";
     ctx.fillRect(5, -6, 8, 5);
+  } else if (kind === "rock") {
+    ellipse(ctx, 2, 8, prop.radius * 1.2, prop.radius * 0.60, "#16352cab");
+    polygon(ctx, "#6a786a", [[-45, 15], [-47, -13], [-27, -25], [28, -30], [50, -8], [32, 18]]);
+    polygon(ctx, "#495a52", [[-45, 15], [-28, 1], [31, -14], [50, -8], [32, 18]]);
+    line(ctx, "#abb39e57", 2, [-46, -13], [-27, -25], [28, -30]);
+  } else if (kind === "generator") {
+    ellipse(ctx, 5, 12, 51, 24, "#132729a8");
+    ctx.fillStyle = "#6b7772";
+    ctx.fillRect(-33, -27, 66, 43);
+    ctx.fillStyle = "#273735";
+    ctx.fillRect(-31, -8, 62, 23);
+    line(ctx, "#93e1d2", 4, [-24, -18], [18, -18]);
+    for (const offset of [-19, -6, 7, 20]) line(ctx, "#4f605c", 2, [offset, 0], [offset, 9]);
   } else {
     glow(ctx, 0, -8, 72, "#ffd79b60", "#ffd79b00");
     line(ctx, "#3a433a", 4, [0, 2], [0, -25], [5, -28]);
@@ -163,9 +243,7 @@ function drawProp(ctx, prop) {
 function drawFire(ctx, game) {
   const { x, y } = FIRE;
   const time = game.time;
-  const strength = 0.35 + 0.65 * game.fire.hp / FIRE.maxHp;
   ctx.save();
-  ctx.globalAlpha = strength;
   glow(ctx, x, y - 8, 130 + Math.sin(time * 5) * 5, "#ffa64c81", "#ffa64c00");
   ctx.restore();
   ellipse(ctx, x, y + 3, 34, 24, "#483e2c");
@@ -175,10 +253,9 @@ function drawFire(ctx, game) {
   }
   line(ctx, "#7c4c30", 6, [x - 14, y + 6], [x + 13, y - 3]);
   line(ctx, "#58382b", 6, [x + 11, y + 8], [x - 14, y - 5]);
-  if (!game.fire.hp) return;
   const sway = Math.sin(time * 11) * 5;
-  polygon(ctx, "#ff8c46", [[x - 14, y], [x - 11, y - 13], [x - 4, y - 9], [x + sway, y - 33 * strength], [x + 10, y - 17], [x + 14, y - 2], [x + 4, y + 4]]);
-  polygon(ctx, "#ffe39a", [[x - 8, y + 1], [x - 4, y - 8], [x + sway * 0.5, y - 22 * strength], [x + 7, y - 7], [x + 8, y + 2]]);
+  polygon(ctx, "#ff8c46", [[x - 14, y], [x - 11, y - 13], [x - 4, y - 9], [x + sway, y - 33], [x + 10, y - 17], [x + 14, y - 2], [x + 4, y + 4]]);
+  polygon(ctx, "#ffe39a", [[x - 8, y + 1], [x - 4, y - 8], [x + sway * 0.5, y - 22], [x + 7, y - 7], [x + 8, y + 2]]);
   for (let i = 0; i < 7; i += 1) {
     const life = (time * 0.63 + i * 0.161) % 1;
     circle(ctx, x + Math.sin(i * 2.5 + life * 2) * life * 24, y - 17 - life * 55, 1.9 - life, "#ffca81");
@@ -217,7 +294,7 @@ function drawPlayer(ctx, game) {
 
 function drawEnemy(ctx, enemy) {
   const { x, y, radius, spec } = enemy;
-  const colors = { scout: "#9caaca", ram: "#b381a0", warden: "#b079bb" };
+  const colors = { stray: "#9caaca", brute: "#b381a0", boss: "#c189cc", flare: "#88cbed", elite: "#d7af71" };
   const height = radius * 1.14 + Math.sin(enemy.time * 11) * 2;
   ellipse(ctx, x + 4, y + 2, radius * 1.1, radius * 0.65, "#10202dbb");
   glow(ctx, x, y - 8, radius * 1.6, "#bf94ec39", "#bf94ec00");
@@ -233,38 +310,80 @@ function drawEnemy(ctx, enemy) {
   const eyeY = y - height * 0.5 + enemy.facing.y * 2;
   circle(ctx, eyeX - radius * 0.19, eyeY, Math.max(1.7, radius * 0.10), "#fff5c2");
   circle(ctx, eyeX + radius * 0.22, eyeY, Math.max(1.7, radius * 0.10), "#fff5c2");
-  if (enemy.hp < spec.hp || enemy.type === "warden") {
+  if (enemy.hp < spec.hp || enemy.type === "boss" || enemy.type === "elite") {
     ctx.fillStyle = "#293439";
     ctx.fillRect(x - radius, y - height - 17, radius * 2, 4);
     ctx.fillStyle = "#f3a6a7";
     ctx.fillRect(x - radius, y - height - 17, radius * 2 * enemy.hp / spec.hp, 4);
+    if (enemy.type === "boss" || enemy.type === "elite") {
+      ctx.font = "bold 15px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fff0d7";
+      ctx.fillText(spec.name, x, y - height - 23);
+    }
   }
 }
 
-function drawMarker(ctx, game, camera, width, height, scale) {
-  const hazard = game.enemies.reduce((near, enemy) =>
-    Math.abs(enemy.x - FIRE.x) < Math.abs(near.x - FIRE.x) ? enemy : near, game.enemies[0]);
-  for (const [point, color] of [[FIRE, "#ffba74"], [hazard, "#ffacac"]]) {
-    if (!point) continue;
+function drawLandmark(ctx, point, opened) {
+  const { x, y, kind, id } = point;
+  if (kind === "rest") return;
+  if (kind === "cache") {
+    ellipse(ctx, x + 1, y + 8, 21, 13, "#1b3428");
+    ctx.fillStyle = opened ? "#5d574a" : "#bc9256";
+    ctx.fillRect(x - 15, y - 10, 30, 20);
+    line(ctx, "#e3c387", 2, [x - 15, y - 3], [x + 15, y - 3]);
+    line(ctx, "#57403c", 4, [x, y - 4], [x, y + 4]);
+    return;
+  }
+  glow(ctx, x, y, 64, "#9ddbbb54", "#9ddbbb00");
+  line(ctx, "#11292a", 7, [x - 18, y + 2], [x - 18, y - 23], [x + 18, y - 23], [x + 18, y + 2]);
+  line(ctx, opened ? "#9ddbbb" : "#ead89f", 3, [x - 15, y - 22], [x + 15, y - 22]);
+  polygon(ctx, "#f5dc9a", [[x, y - 55], [x + 5, y - 49], [x, y - 43], [x - 5, y - 49]]);
+  if (id === "terminal") line(ctx, "#67bba3", 6, [x - 10, y - 12], [x + 10, y - 12]);
+}
+
+function drawNavigation(ctx, game, camera, width, height, scale) {
+  const point = objective(game).point;
+  if (point) {
     const x = (point.x - camera.x) * scale + width / 2;
     const y = (point.y - camera.y) * scale + height / 2;
-    if (x > 23 && x < width - 23 && y > 42 && y < height - 42) continue;
-    const edgeX = clamp(x, 20, width - 20);
-    const edgeY = clamp(y, 126, height - 116);
-    ctx.save();
-    ctx.translate(edgeX, edgeY);
-    ctx.rotate(Math.atan2(y - edgeY, x - edgeX));
-    circle(ctx, 0, 0, 12, "#10221d");
-    polygon(ctx, color, [[5, 0], [-4, -4], [-4, 4]]);
-    ctx.restore();
+    const edgeX = clamp(x, 22, width - 22);
+    const edgeY = clamp(y, 146, height - 115);
+    if (edgeX !== x || edgeY !== y) {
+      ctx.save();
+      ctx.translate(edgeX, edgeY);
+      ctx.rotate(Math.atan2(y - edgeY, x - edgeX));
+      circle(ctx, 0, 0, 13, "#10221d");
+      polygon(ctx, "#f5dc9a", [[6, 0], [-4, -4], [-4, 4]]);
+      ctx.restore();
+    }
   }
+
+  const mapW = width < 500 ? 92 : 120;
+  const mapH = mapW * 0.66;
+  const mapX = width - mapW - 14;
+  const mapY = height < 470 ? 109 : 122;
+  ctx.fillStyle = "#0b1c19df";
+  ctx.beginPath();
+  ctx.roundRect(mapX, mapY, mapW, mapH, 7);
+  ctx.fill();
+  ctx.strokeStyle = "#a7c4af66";
+  ctx.stroke();
+  const map = (item, color, radius) => circle(ctx, mapX + 6 + item.x / game.area.width * (mapW - 12),
+    mapY + 6 + item.y / game.area.height * (mapH - 12), radius, color);
+  for (const prop of game.area.props) map(prop, "#516d60", 2);
+  for (const enemy of game.enemies) if (enemy.active) map(enemy, "#e7857c", 2.3);
+  if (point) map(point, "#f4d482", 3);
+  map(game.player, "#cdf7da", 3.4);
 }
 
 export function makeScene(canvas) {
   const ctx = canvas.getContext("2d", { alpha: false });
-  const terrain = drawTerrain();
+  const terrains = new Map();
   const camera = { x: FIRE.x, y: FIRE.y };
   const view = { width: 0, height: 0, ratio: 1 };
+  let previousVisit;
+  let zoom = 1;
   const resize = () => {
     view.width = canvas.clientWidth;
     view.height = canvas.clientHeight;
@@ -274,17 +393,25 @@ export function makeScene(canvas) {
   };
   new ResizeObserver(resize).observe(canvas);
   return {
-    reset() { camera.x = FIRE.x; camera.y = FIRE.y; resize(); },
+    reset() { previousVisit = null; resize(); },
+    toWorld(x, y) {
+      return { x: camera.x + (x - view.width / 2) / zoom, y: camera.y + (y - view.height / 2) / zoom };
+    },
     draw(game) {
       const { width, height, ratio } = view;
       if (!width || !height) return;
-      const scale = clamp(Math.min(width / 985, height / 664), width < 600 ? 0.82 : 0.68, 1.5);
+      const scale = clamp(Math.min(width / 890, height / 648), width < 600 ? 0.76 : 0.70, 1.34);
+      const area = game.area;
+      zoom = scale;
       const halfWidth = width / scale / 2;
       const halfHeight = height / scale / 2;
-      const targetX = halfWidth * 2 >= FIELD.width ? FIRE.x : clamp(game.player.x, halfWidth, FIELD.width - halfWidth);
-      const targetY = halfHeight * 2 >= FIELD.height ? FIRE.y : clamp(game.player.y, halfHeight, FIELD.height - halfHeight);
-      camera.x += (targetX - camera.x) * 0.16;
-      camera.y += (targetY - camera.y) * 0.16;
+      const targetX = halfWidth * 2 >= area.width ? area.width / 2 : clamp(game.player.x, halfWidth, area.width - halfWidth);
+      const targetY = halfHeight * 2 >= area.height ? area.height / 2 : clamp(game.player.y, halfHeight, area.height - halfHeight);
+      const arrived = previousVisit !== game.visit;
+      previousVisit = game.visit;
+      camera.x += (targetX - camera.x) * (arrived ? 1 : 0.17);
+      camera.y += (targetY - camera.y) * (arrived ? 1 : 0.17);
+      if (!terrains.has(game.areaId)) terrains.set(game.areaId, drawTerrain(game.areaId));
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.fillStyle = "#152b24";
       ctx.fillRect(0, 0, width, height);
@@ -293,25 +420,37 @@ export function makeScene(canvas) {
       ctx.scale(scale, scale);
       ctx.translate(-camera.x, -camera.y);
       ctx.lineCap = "round";
-      ctx.drawImage(terrain, 0, 0);
-      for (const prop of PROPS) drawProp(ctx, prop);
-      drawFire(ctx, game);
+      ctx.drawImage(terrains.get(game.areaId), 0, 0);
+      for (const prop of area.props) drawProp(ctx, prop);
+      if (game.areaId === "camp") drawFire(ctx, game);
+      for (const point of area.landmarks) drawLandmark(ctx, point, game.visit.opened.includes(point.id));
 
       for (const enemy of game.enemies) {
         if (!enemy.strike) continue;
-        const { point, left } = enemy.strike;
-        circle(ctx, point.x, point.y, enemy.spec.reach, "#d66a5b57");
-        circle(ctx, point.x, point.y, enemy.spec.reach * clamp(1 - left / enemy.spec.windup, 0, 1), "#da7c6565");
+        const { point, left, radius, windup } = enemy.strike;
+        circle(ctx, point.x, point.y, radius, "#d66a5b57");
+        circle(ctx, point.x, point.y, radius * clamp(1 - left / windup, 0, 1), "#da7c6565");
         ctx.strokeStyle = "#ffb1a3";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(point.x, point.y, enemy.spec.reach, 0, TAU);
+        ctx.arc(point.x, point.y, radius, 0, TAU);
         ctx.stroke();
       }
       for (const item of game.pickups) {
         const bob = Math.sin(game.time * 6 + item.x) * 3;
-        glow(ctx, item.x, item.y, 16, "#ffcf686e", "#ffcf6800");
-        polygon(ctx, "#ffe5a1", [[item.x, item.y - 7 + bob], [item.x + 5, item.y + bob], [item.x, item.y + 6 + bob], [item.x - 5, item.y + bob]]);
+        const color = item.item ? QUALITY[item.item.quality].color : "#ff947f";
+        glow(ctx, item.x, item.y, 16, color + "66", color + "00");
+        polygon(ctx, color, [[item.x, item.y - 8 + bob], [item.x + 5, item.y + bob], [item.x, item.y + 7 + bob], [item.x - 5, item.y + bob]]);
+        if (distance(game.player, item) < 128) {
+          ctx.textAlign = "center";
+          ctx.font = "bold 15px sans-serif";
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = "#142823";
+          ctx.fillStyle = color;
+          const label = item.item?.name ?? "急救剂";
+          ctx.strokeText(label, item.x, item.y - 16);
+          ctx.fillText(label, item.x, item.y - 16);
+        }
       }
       if (game.drone) {
         const { x, y } = game.drone;
@@ -335,7 +474,12 @@ export function makeScene(canvas) {
         ctx.strokeStyle = fx.color;
         ctx.lineWidth = fx.kind === "sweep" ? 7 : 2.5;
         ctx.beginPath();
-        if (fx.kind === "sweep") {
+        if (fx.kind === "number") {
+          ctx.fillStyle = fx.color;
+          ctx.textAlign = "center";
+          ctx.font = "bold 21px sans-serif";
+          ctx.fillText(fx.damage, fx.x, fx.y - 35 - progress * 28);
+        } else if (fx.kind === "sweep") {
           ctx.arc(fx.x, fx.y, fx.radius * (0.67 + progress * 0.33), fx.angle - 1.24, fx.angle + 1.24);
         } else {
           ctx.arc(fx.x, fx.y, fx.radius * (0.3 + progress * 0.7), 0, TAU);
@@ -349,7 +493,7 @@ export function makeScene(canvas) {
       vignette.addColorStop(1, "#091617b6");
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, width, height);
-      drawMarker(ctx, game, camera, width, height, scale);
+      drawNavigation(ctx, game, camera, width, height, scale);
     },
   };
 }
