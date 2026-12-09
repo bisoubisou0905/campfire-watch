@@ -204,6 +204,7 @@ canvas:focus { outline: none; }
 }
 .inventory-skills button { font-size: 14px; }
 .inventory button:disabled { opacity: .5; cursor: default; }
+.inventory-skills button:disabled { opacity: 1; background: #14221d; border-color: #abc8b326; }
 .talent-tree .talent-synergy { grid-column: 1 / -1; }
 .inventory-items { display: grid; gap: 6px; }
 .inventory-items > p { margin: 0; color: var(--muted); }

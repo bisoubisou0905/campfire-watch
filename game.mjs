@@ -263,7 +263,8 @@ function renderTalents() {
     const parents = skill.needs?.map(parent => tree[parent].name).join("、");
     note(card, `${skill.name} · ${game.ranks[key]}/${skill.max}`, skill.description);
     const detail = document.createElement("small");
-    detail.textContent = `Lv. ${skill.level}${parents ? " · 前置 " + parents : ""}${reason ? " · " + reason : " · 可学习"}`;
+    const status = reason === "已满级" || reason === "需要天赋点" ? reason : reason ? "未解锁" : "可学习";
+    detail.textContent = `Lv. ${skill.level}${parents ? " · 前置 " + parents : ""} · ${status}`;
     card.append(detail);
     if (key === "synergy") card.classList.add("talent-synergy");
     return card;
