@@ -1,6 +1,6 @@
-import { QUALITY, SLOT_NAMES } from "./content.mjs?v=4";
-import { ATTRIBUTES, MOD_LABELS, actionStats, mitigation, stats, talentBranches, talentTree } from "./growth.mjs?v=4";
-import { allocate, bindSkill, drop, equip, respec, talentRule, train, unequip } from "./simulation.mjs?v=4";
+import { BAG_LIMIT, QUALITY, SLOT_NAMES } from "./content.mjs?v=5";
+import { ATTRIBUTES, MOD_LABELS, actionStats, mitigation, stats, talentBranches, talentTree } from "./growth.mjs?v=5";
+import { allocate, bindSkill, drop, equip, respec, talentRule, train, unequip } from "./simulation.mjs?v=5";
 
 const TITLES = { gear: "装备", attributes: "人物", talents: "天赋树" };
 const MARKS = { weapon: "⌁", shell: "▱", charm: "◇" };
@@ -73,7 +73,7 @@ export function makeCharacterPanel(root) {
     const title = element("h3", "", item.name);
     title.style.color = quality.color;
     header.append(title, element("p", "panel-hint",
-      `${quality.name} · ${SLOT_NAMES[item.slot]} · 物品 Lv.${item.itemLevel}${equipped ? " · 已装备" : ""}`));
+      `${quality.name} · ${SLOT_NAMES[item.slot]} · 物品 Lv.${item.itemLevel}${equipped ? " · 已装备" : ""}${item.calibration ? " · " + item.calibration : ""}`));
     const mods = element("div", "item-mods");
     for (const [key, value] of Object.entries(item.mods)) {
       if (!value) continue;
@@ -87,7 +87,7 @@ export function makeCharacterPanel(root) {
       const remove = button("卸下", () => {
         if (unequip(game, item.slot)) pickItem("bag", item.id);
       }, "primary");
-      remove.disabled = game.bag.length >= 14;
+      remove.disabled = game.bag.length >= BAG_LIMIT;
       if (remove.disabled) children.push(element("p", "panel-hint", "背包已满"));
       actions.append(remove);
     } else {
@@ -118,8 +118,8 @@ export function makeCharacterPanel(root) {
       return node;
     });
     ui("equipment").replaceChildren(...slots);
-    ui("bag-title").textContent = `背包 ${game.bag.length}/14`;
-    const items = Array.from({ length: 14 }, (_, index) => {
+    ui("bag-title").textContent = `背包 ${game.bag.length}/${BAG_LIMIT}`;
+    const items = Array.from({ length: BAG_LIMIT }, (_, index) => {
       const item = game.bag[index];
       if (!item) return element("i", "pack-slot empty");
       const node = button("", () => pickItem("bag", item.id), "pack-slot");

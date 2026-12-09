@@ -1,4 +1,5 @@
-import { ROLES } from "./content.mjs?v=4";
+import { ROLES } from "./content.mjs?v=5";
+import { DIFFICULTIES } from "./world.mjs?v=5";
 
 export const ATTRIBUTE_GAIN = 3;
 export const ATTRIBUTES = {
@@ -118,6 +119,7 @@ const bases = {
   coil: { slot: "charm", name: "便携线圈", mods: { signal: 18, energy: 5 } },
   survey: { slot: "charm", name: "寻雾罗盘", mods: { survey: 16, energy: 4 } },
   relay: { slot: "charm", name: "失频记录模块", mods: { skillLevel: 1, energy: 8 } },
+  resonator: { slot: "charm", name: "重启谐振匣", mods: { signal: 23, skillLevel: 1, regen: 0.7 } },
 };
 const affixes = [
   { name: "加压", type: "prefix", key: "impact", min: 7, max: 12, slots: ["weapon", "charm"], level: 1, weight: 5 },
@@ -138,6 +140,7 @@ const pools = {
 export const DROP_RULES = {
   trail: { gear: 34, potion: 20, level: 2, slots: [["weapon", 48], ["shell", 36], ["charm", 16]] },
   station: { gear: 44, potion: 17, level: 3, slots: [["weapon", 29], ["shell", 35], ["charm", 36]] },
+  tunnels: { gear: 47, potion: 19, level: 4, slots: [["weapon", 30], ["shell", 33], ["charm", 37]] },
 };
 export const GUARANTEE = 4;
 
@@ -178,16 +181,20 @@ export function makeGear(game, slot, quality, itemLevel, baseId, random = Math.r
 }
 
 export function lootRoll(game, enemyType, random = Math.random) {
-  if (enemyType === "boss") return { gear: makeGear(game, "charm", "rare", 4, "relay", random) };
-  if (enemyType === "elite") return { gear: makeGear(game, "shell", "rare", 3, "guard", random) };
+  const difficulty = DIFFICULTIES[game.difficulty];
+  if (enemyType === "core") return { gear: makeGear(game, "charm", "rare", 5 + difficulty.itemLevelBonus, "resonator", random) };
+  if (enemyType === "boss") return { gear: makeGear(game, "charm", "rare", 4 + difficulty.itemLevelBonus, "relay", random) };
+  if (enemyType === "elite") return { gear: makeGear(game, "shell", "rare", 3 + difficulty.itemLevelBonus, "guard", random) };
   const rule = DROP_RULES[game.areaId];
+  const gearChance = rule.gear + difficulty.gearBonus;
   const roll = random() * 100;
-  if (game.misses >= GUARANTEE - 1 || roll < rule.gear) {
+  if (game.misses >= GUARANTEE - 1 || roll < gearChance) {
     game.misses = 0;
     const slot = weighted(rule.slots, random);
-    const quality = weighted(Object.entries(qualityOdds(rule.level, stats(game).survey)), random);
-    return { gear: makeGear(game, slot, quality, rule.level, undefined, random) };
+    const itemLevel = rule.level + difficulty.itemLevelBonus;
+    const quality = weighted(Object.entries(qualityOdds(itemLevel, stats(game).survey)), random);
+    return { gear: makeGear(game, slot, quality, itemLevel, undefined, random) };
   }
   game.misses += 1;
-  return roll < rule.gear + rule.potion ? { potion: true } : null;
+  return roll < gearChance + rule.potion ? { potion: true } : null;
 }

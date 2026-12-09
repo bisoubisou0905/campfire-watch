@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#101918">
   <meta name="description" content="从现代露营地出发，探索雾松步道和旧观测站的原创动作 RPG。">
   <title>松径夜巡 · Campfire Watch</title>
-  <link rel="stylesheet" href="./style.css?v=4">
-  <script type="module" src="./game.mjs?v=4"></script>
+  <link rel="stylesheet" href="./style.css?v=5">
+  <script type="module" src="./game.mjs?v=5"></script>
 </head>
 <body>
   <main>
@@ -103,7 +103,25 @@
           </div>
           <canvas id="survey-map" width="680" height="430" aria-label="当前区域路线"></canvas>
           <p id="map-goal" class="map-goal"></p>
-          <p class="map-legend"><span>● 角色</span><span>◆ 任务目标</span><span>□ 出口</span></p>
+          <p class="map-legend"><span>● 角色</span><span>◆ 任务目标</span><span>□ 出口</span><span>○ 中继点</span></p>
+        </div>
+      </section>
+      <section id="workshop-panel" class="panel-overlay character-overlay" role="dialog" aria-modal="true" aria-labelledby="workshop-title" hidden>
+        <div class="panel inventory">
+          <div class="inventory-top">
+            <div>
+              <p id="workshop-parts" class="eyebrow"></p>
+              <h2 id="workshop-title">营地工作台</h2>
+            </div>
+            <button id="close-workshop" class="secondary">返回</button>
+          </div>
+          <div class="inventory-tabs workshop-tabs" aria-label="存放位置">
+            <button id="workshop-bag" type="button">背包</button>
+            <button id="workshop-stash" type="button">仓库</button>
+          </div>
+          <div id="workshop-items" class="workshop-items"></div>
+          <p id="workshop-status" class="drop-status" role="status" hidden></p>
+          <div id="workshop-detail" class="item-detail"></div>
         </div>
       </section>
       <section id="inventory" class="panel-overlay character-overlay" role="dialog" aria-modal="true" aria-labelledby="inventory-title" hidden>

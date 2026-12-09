@@ -27,7 +27,8 @@ export const ENEMIES = {
   brute: { name: "重雾兽", hp: 88, speed: 91, damage: 20, radius: 23, reach: 42, aggro: 284, windup: 0.68, interval: 1.83, xp: 23 },
   flare: { name: "回声团", hp: 54, speed: 93, damage: 15, radius: 15, reach: 39, aggro: 310, windup: 0.69, interval: 1.85, xp: 16, ranged: 192 },
   elite: { name: "折光兽", hp: 161, speed: 106, damage: 23, radius: 26, reach: 45, aggro: 278, windup: 0.62, interval: 1.57, xp: 37 },
-  boss: { name: "失频体", hp: 432, speed: 108, damage: 29, radius: 35, reach: 56, aggro: 295, windup: 0.82, interval: 1.73, xp: 75 },
+  boss: { name: "失频体", boss: true, hp: 432, speed: 108, damage: 29, radius: 35, reach: 56, aggro: 295, windup: 0.82, interval: 1.73, xp: 75 },
+  core: { name: "谐振核", boss: true, hp: 612, speed: 98, damage: 33, radius: 38, reach: 53, aggro: 289, windup: 0.88, interval: 1.8, ranged: 164, xp: 108 },
 };
 
 const exits = {
@@ -40,8 +41,10 @@ const exits = {
 export const AREAS = {
   camp: {
     name: "松径露营地", width: 1080, height: 740,
-    spawns: { south: { x: 542, y: 472 }, east: { x: 843, y: 296 } },
-    landmarks: [exits.camp, { id: "rest", kind: "rest", x: 463, y: 412, name: "补给营火" }],
+    spawns: { south: { x: 542, y: 472 }, east: { x: 843, y: 296 }, relay: { x: 647, y: 474 } },
+    landmarks: [exits.camp, { id: "rest", kind: "rest", x: 463, y: 412, name: "补给营火" },
+      { id: "camp-relay", kind: "relay", x: 678, y: 476, name: "营地中继点" },
+      { id: "workshop", kind: "workshop", x: 396, y: 537, name: "使用营地工作台" }],
     props: [
       { kind: "tent", x: 307, y: 267, radius: 36, color: "#42948a" },
       { kind: "tent", x: 733, y: 535, radius: 37, color: "#a97b50" },
@@ -54,11 +57,12 @@ export const AREAS = {
   },
   trail: {
     name: "雾松步道", width: 1500, height: 1020,
-    spawns: { south: { x: 238, y: 829 }, north: { x: 1270, y: 235 } },
+    spawns: { south: { x: 238, y: 829 }, north: { x: 1270, y: 235 }, relay: { x: 786, y: 484 } },
     landmarks: [
       exits.home, exits.trail,
       { id: "field-kit", kind: "cache", x: 593, y: 687, name: "打开巡护工具箱", loot: "weapon" },
       { id: "culvert", kind: "cache", x: 1040, y: 803, name: "打开涵洞物资箱", loot: "shell" },
+      { id: "trail-relay", kind: "relay", x: 782, y: 456, name: "步道中继点" },
     ],
     props: [
       { kind: "rock", x: 451, y: 487, radius: 58 }, { kind: "rock", x: 834, y: 611, radius: 58 },
@@ -76,8 +80,10 @@ export const AREAS = {
   },
   station: {
     name: "旧观测站", width: 1150, height: 805,
-    spawns: { south: { x: 575, y: 619 } },
-    landmarks: [exits.back, { id: "terminal", kind: "terminal", x: 575, y: 144, name: "修复观测终端" }],
+    spawns: { south: { x: 575, y: 619 }, relay: { x: 478, y: 570 }, lift: { x: 747, y: 173 } },
+    landmarks: [exits.back, { id: "terminal", kind: "terminal", x: 575, y: 144, name: "修复观测终端" },
+      { id: "station-relay", kind: "relay", x: 444, y: 610, name: "观测站中继点" },
+      { id: "lift", kind: "exit", x: 790, y: 152, name: "进入地下中继廊道", next: "tunnels", arrival: "south", needsRepair: true }],
     props: [
       { kind: "generator", x: 310, y: 550, radius: 41 },
       { kind: "generator", x: 844, y: 539, radius: 41 },
@@ -94,6 +100,7 @@ export const AREAS = {
 };
 
 export const FIRE = { x: 540, y: 370, radius: 26 };
+export const BAG_LIMIT = 14;
 export const SLOT_NAMES = { weapon: "主手", shell: "外套", charm: "挂件" };
 export const QUALITY = {
   standard: { name: "普通", color: "#edf1e5" },

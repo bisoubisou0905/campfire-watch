@@ -1,13 +1,14 @@
-import { AREAS, ENEMIES, FIRE, ROLES } from "./content.mjs?v=4";
+import { AREAS, BAG_LIMIT, ENEMIES, FIRE, ROLES } from "./content.mjs?v=5";
 import {
   ATTRIBUTE_GAIN, ATTRIBUTES, EMPTY_ATTRIBUTES, EMPTY_RANKS, TALENT_CAPS, actionStats, lootRoll, makeGear,
   mitigation, stats, talentTree,
-} from "./growth.mjs?v=4";
+} from "./growth.mjs?v=5";
+import { DIFFICULTIES, canStand, clearLine, generatePassage, newSeed, pathPoint } from "./world.mjs?v=5";
+import { KILL_PARTS } from "./workshop.mjs?v=5";
 
 export const STEP = 1 / 60;
 const DODGE = { duration: 0.18, speed: 685, interval: 2.0 };
 const POTION_LIMIT = 5;
-const BAG_LIMIT = 14;
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
 const vector = (a, b) => {
@@ -19,7 +20,11 @@ const toward = (point, direction, length) => ({ x: point.x + direction.x * lengt
 export function neededXp(level) { return 44 + (level - 1) * 28; }
 
 function newVisits() {
-  return Object.fromEntries(Object.keys(AREAS).map(key => [key, { defeated: [], opened: [], loot: [] }]));
+  return Object.fromEntries([...Object.keys(AREAS), "tunnels"].map(key => [key, { defeated: [], opened: [], loot: [] }]));
+}
+
+function areaDefinition(game, areaId) {
+  return areaId === "tunnels" ? game.passage : AREAS[areaId];
 }
 
 function upgradeItem(item) {
@@ -31,10 +36,23 @@ function upgradeItem(item) {
 }
 
 function restore(game, saved) {
-  for (const key of ["visits", "level", "xp", "points", "bag", "equipment", "potions", "complete", "nextId"]) {
+  for (const key of ["level", "xp", "points", "bag", "equipment", "potions", "complete", "nextId"]) {
     game[key] = saved[key];
   }
-  if (saved.version === 3) {
+  game.visits = { ...newVisits(), ...saved.visits };
+  if (saved.version === 4) {
+    for (const key of ["difficulty", "deepUnlocked", "passageComplete", "passageSeed", "waypoints", "stash", "parts"]) {
+      game[key] = saved[key];
+    }
+  } else {
+    if (saved.complete) game.waypoints.push("station");
+    for (const [areaId, area] of Object.entries(AREAS)) {
+      for (const id of game.visits[areaId].defeated) {
+        game.parts += KILL_PARTS[area.enemies[id]?.[0]] ?? 0;
+      }
+    }
+  }
+  if (saved.version >= 3) {
     game.ranks = { ...EMPTY_RANKS, ...saved.ranks };
     if (saved.boundSkill === "auxiliary" && game.ranks.auxiliary) game.boundSkill = "auxiliary";
     for (const key of ["attributes", "attributePoints", "misses"]) game[key] = saved[key];
@@ -58,19 +76,22 @@ export function createGame(roleId, saved) {
     roleId, role, time: 0, phase: "play", revision: 0, notice: null, nextId: 1,
     visits: newVisits(), level: 1, xp: 0, points: 0, ranks: { ...EMPTY_RANKS },
     attributes: { ...EMPTY_ATTRIBUTES }, attributePoints: 0, misses: 0, boundSkill: "skill",
-    bag: [], equipment: {}, potions: 3, complete: false,
+    bag: [], equipment: {}, stash: [], parts: 0, potions: 3, complete: false,
+    difficulty: "survey", deepUnlocked: false, passageComplete: false, passageSeed: newSeed(), waypoints: ["camp"],
     player: { radius: 14, facing: { x: 0, y: -1 }, move: 0 },
   };
-  if ((saved?.version === 2 || saved?.version === 3) && saved.roleId === roleId) restore(game, saved);
+  if ([2, 3, 4].includes(saved?.version) && saved.roleId === roleId) restore(game, saved);
+  game.passage = generatePassage(game.passageSeed);
   enter(game, "camp");
   rest(game);
   return game;
 }
 
 export function snapshot(game) {
-  const saved = { version: 3 };
+  const saved = { version: 4 };
   for (const key of ["roleId", "visits", "level", "xp", "points", "ranks", "bag", "equipment", "potions", "complete", "nextId",
-    "attributes", "attributePoints", "misses", "boundSkill"]) {
+    "attributes", "attributePoints", "misses", "boundSkill", "difficulty", "deepUnlocked", "passageComplete", "passageSeed",
+    "waypoints", "stash", "parts"]) {
     saved[key] = game[key];
   }
   return saved;
@@ -78,9 +99,13 @@ export function snapshot(game) {
 
 function notify(game, text) { game.notice = { text, until: game.time + 2.8 }; }
 
-function makeEnemy(tuple, index) {
+function makeEnemy(tuple, index, difficulty) {
   const [type, x, y] = tuple;
-  const spec = ENEMIES[type];
+  const base = ENEMIES[type];
+  const spec = {
+    ...base, hp: Math.round(base.hp * difficulty.hp), damage: Math.round(base.damage * difficulty.damage),
+    xp: Math.round(base.xp * difficulty.xp),
+  };
   return {
     id: index, type, spec, x, y, home: { x, y }, hp: spec.hp, radius: spec.radius,
     active: false, cooldown: 0.25, strike: null, flash: 0, time: 0, facing: { x: 0, y: 1 }, frenzied: false, slow: 0,
@@ -89,9 +114,11 @@ function makeEnemy(tuple, index) {
 
 function enter(game, key, arrival = "south") {
   game.areaId = key;
-  game.area = AREAS[key];
+  game.area = areaDefinition(game, key);
   game.visit = game.visits[key];
-  game.enemies = game.area.enemies.map(makeEnemy).filter(enemy => !game.visit.defeated.includes(enemy.id));
+  game.enemies = game.area.enemies
+    .map((entry, index) => makeEnemy(entry, index, DIFFICULTIES[game.difficulty]))
+    .filter(enemy => !game.visit.defeated.includes(enemy.id));
   game.pickups = game.visit.loot;
   game.obstacles = game.area.props.filter(prop => prop.kind !== "lamp");
   if (key === "camp") game.obstacles.push(FIRE);
@@ -125,10 +152,16 @@ export function returnToCamp(game) {
   return true;
 }
 
-export function replay(game) {
-  if (!game.complete || game.areaId !== "camp") return false;
+export function replay(game, difficulty = game.difficulty) {
+  if ((!game.complete && !game.deepUnlocked) || game.areaId !== "camp") return false;
+  if (!Object.hasOwn(DIFFICULTIES, difficulty) || (difficulty === "deep" && !game.deepUnlocked)) return false;
   game.visits = newVisits();
   game.complete = false;
+  game.passageComplete = false;
+  game.difficulty = difficulty;
+  game.passageSeed = newSeed();
+  game.passage = generatePassage(game.passageSeed);
+  game.misses = 0;
   return returnToCamp(game);
 }
 
@@ -226,28 +259,40 @@ function loot(game, where, item) {
   game.pickups.push({ x: where.x, y: where.y, item });
 }
 
-function isBossDown(game) {
-  const bossIndex = AREAS.station.enemies.findIndex(([type]) => type === "boss");
-  return game.visits.station.defeated.includes(bossIndex);
+function downInArea(game, zone, type) {
+  const index = areaDefinition(game, zone).enemies.findIndex(([id]) => id === type);
+  return game.visits[zone].defeated.includes(index);
 }
 
 export function objective(game) {
+  if (game.areaId === "tunnels") {
+    if (game.passageComplete) return { text: "中继器已启动，可回营整理装备。", point: null };
+    return downInArea(game, "tunnels", "core")
+      ? { text: "启动中继器", point: game.area.landmarks.find(point => point.kind === "passageTerminal") }
+      : { text: "沿走廊寻找谐振核", point: game.area.landmarks.find(point => point.kind === "passageTerminal") };
+  }
+  if (game.complete && game.areaId === "station" && !game.passageComplete) {
+    return { text: "前往升降梯，调查地下中继廊道", point: game.area.landmarks.find(point => point.id === "lift") };
+  }
   if (game.complete) return { text: "讯号已恢复。可回营再次调查。", point: null };
   if (game.areaId === "camp") return { text: "沿东侧出口进入雾松步道", point: game.area.landmarks[0] };
   if (game.areaId === "trail") return { text: "沿步道东北方向寻找旧观测站", point: game.area.landmarks.find(point => point.id === "station") };
-  return isBossDown(game)
+  return downInArea(game, "station", "boss")
     ? { text: "前往北侧终端恢复讯号", point: game.area.landmarks[1] }
     : { text: "清理观测站，击败失频体", point: game.enemies.find(enemy => enemy.type === "boss") };
 }
 
 export function focus(game) {
-  const nearby = game.pickups.filter(item => distance(game.player, item) <= 68);
+  const nearby = game.pickups.filter(item => distance(game.player, item) <= 68 && clearLine(game.area, game.player, item));
   const eligible = nearby.filter(item => item.item ? game.bag.length < BAG_LIMIT : game.potions < POTION_LIMIT);
   if (eligible.length) {
     const pickup = eligible.reduce((nearest, item) => distance(game.player, item) < distance(game.player, nearest) ? item : nearest);
     return { kind: "pickup", name: "拾取" + (pickup.item?.name ?? "急救剂"), point: pickup };
   }
-  const point = game.area.landmarks.find(item => distance(game.player, item) < 81 && !game.visit.opened.includes(item.id));
+  const point = game.area.landmarks
+    .filter(item => distance(game.player, item) < 81 && !game.visit.opened.includes(item.id)
+      && (!item.needsRepair || game.complete) && clearLine(game.area, game.player, item))
+    .sort((a, b) => distance(game.player, a) - distance(game.player, b))[0];
   if (point) return { kind: point.kind, name: point.name, point };
   if (nearby.length) return { kind: "pickup", name: nearby[0].item ? "背包已满" : "药剂已满", point: nearby[0] };
   return null;
@@ -267,14 +312,32 @@ export function interact(game) {
   } else if (kind === "cache") {
     game.visit.opened.push(point.id);
     const starter = point.id === "field-kit";
-    loot(game, point, makeGear(game, point.loot, "tuned", starter ? 1 : 2, starter ? "starter" : undefined));
+    const itemLevel = starter ? 1 : game.areaId === "tunnels" ? 4 : 2;
+    loot(game, point, makeGear(game, point.loot, "tuned", itemLevel, starter ? "starter" : undefined));
     game.revision += 1;
   } else if (kind === "terminal") {
-    if (!isBossDown(game)) return notify(game, "干扰仍在，先击败失频体");
+    if (!downInArea(game, "station", "boss")) return notify(game, "干扰仍在，先击败失频体");
     game.complete = true;
+    if (!game.waypoints.includes("station")) game.waypoints.push("station");
     game.visit.opened.push(point.id);
     game.revision += 1;
     notify(game, "任务完成，观测讯号已恢复");
+  } else if (kind === "passageTerminal") {
+    if (!downInArea(game, "tunnels", "core")) return notify(game, "干扰仍在，先击败谐振核");
+    game.passageComplete = true;
+    game.deepUnlocked = true;
+    game.visit.opened.push(point.id);
+    game.revision += 1;
+    notify(game, "地下中继器已恢复，营地已开放深雾");
+  } else if (kind === "workshop") {
+    return "workshop";
+  } else if (kind === "relay") {
+    if (!game.waypoints.includes(game.areaId)) {
+      game.waypoints.push(game.areaId);
+      game.revision += 1;
+      notify(game, game.area.name + "中继点已激活");
+    }
+    return "relay";
   } else if (point.item ? game.bag.length >= BAG_LIMIT : game.potions >= POTION_LIMIT) {
     notify(game, point.item ? "背包装满了" : "药剂已满");
   } else {
@@ -290,8 +353,34 @@ export function interact(game) {
   }
 }
 
+export function relayDestinations(game) {
+  return game.waypoints.filter(key => key !== game.areaId && (key !== "tunnels" || game.complete))
+    .map(key => ({ key, name: areaDefinition(game, key).name }));
+}
+
+export function relayTravel(game, destination) {
+  const relay = game.area.landmarks.find(point => point.kind === "relay");
+  if (!relay || game.phase !== "play" || !game.waypoints.includes(game.areaId) || distance(game.player, relay) >= 81) return false;
+  if (!relayDestinations(game).some(point => point.key === destination)) return false;
+  if (game.time - game.lastHurt < 3) {
+    notify(game, "脱离战斗 3 秒后才能使用中继点");
+    return false;
+  }
+  enter(game, destination, "relay");
+  if (destination === "camp") rest(game);
+  notify(game, "已抵达" + game.area.name);
+  return true;
+}
+
 function move(game, entity, direction, step) {
   const next = toward(entity, direction, step);
+  if (game.area.rooms) {
+    const margin = entity.radius + 1;
+    if (canStand(game.area, next, margin)) Object.assign(entity, next);
+    else if (canStand(game.area, { x: next.x, y: entity.y }, margin)) entity.x = next.x;
+    else if (canStand(game.area, { x: entity.x, y: next.y }, margin)) entity.y = next.y;
+    return;
+  }
   entity.x = clamp(next.x, 32, game.area.width - 32);
   entity.y = clamp(next.y, 36, game.area.height - 36);
   for (const obstacle of game.obstacles) {
@@ -309,7 +398,7 @@ function nearest(game, origin, range, excluded) {
   let result = null;
   for (const enemy of game.enemies) {
     const gap = distance(origin, enemy) - enemy.radius;
-    if (enemy.hp > 0 && gap <= range && !excluded?.has(enemy.id)) {
+    if (enemy.hp > 0 && gap <= range && !excluded?.has(enemy.id) && clearLine(game.area, origin, enemy)) {
       result = enemy;
       range = gap;
     }
@@ -336,6 +425,7 @@ function hit(game, enemy, damage) {
   if (enemy.hp > 0) return;
   game.visit.defeated.push(enemy.id);
   game.xp += enemy.spec.xp;
+  game.parts += KILL_PARTS[enemy.type];
   while (game.xp >= neededXp(game.level)) {
     game.xp -= neededXp(game.level);
     game.level += 1;
@@ -368,10 +458,10 @@ function areaHit(game, center, action) {
   effect(game, "ring", center, game.role.color, action.radius, 0.46);
   let landed = false;
   for (const enemy of game.enemies) {
-    if (enemy.hp <= 0 || distance(center, enemy) > action.radius + enemy.radius) continue;
+    if (enemy.hp <= 0 || distance(center, enemy) > action.radius + enemy.radius || !clearLine(game.area, center, enemy)) continue;
     hit(game, enemy, action.damage);
     if (action.slow) enemy.slow = Math.max(enemy.slow, action.slow);
-    if (action.interrupt && enemy.type !== "boss") enemy.strike = null;
+    if (action.interrupt && !enemy.spec.boss) enemy.strike = null;
     landed = true;
   }
   if (landed) refill(game, action.refill);
@@ -394,7 +484,7 @@ function resolveCast(game, cast) {
       });
       let landed = false;
       for (const enemy of game.enemies) {
-        if (enemy.hp <= 0 || distance(player, enemy) > action.range + enemy.radius) continue;
+        if (enemy.hp <= 0 || distance(player, enemy) > action.range + enemy.radius || !clearLine(game.area, player, enemy)) continue;
         const dir = vector(player, enemy);
         if (dir.x * aim.x + dir.y * aim.y >= threshold) {
           hit(game, enemy, action.damage);
@@ -416,9 +506,11 @@ function resolveCast(game, cast) {
       player.charge = action;
       break;
     }
-    case "storm":
-      areaHit(game, toward(player, aim, target ? Math.min(action.range, distance(player, target)) : 115), action);
+    case "storm": {
+      const point = toward(player, aim, target ? Math.min(action.range, distance(player, target)) : 115);
+      areaHit(game, clearLine(game.area, player, point) ? point : player, action);
       break;
+    }
     case "pulse":
       if (action.grace) player.grace = Math.max(player.grace, action.grace);
       areaHit(game, player, action);
@@ -490,7 +582,8 @@ function enemyStrike(game, enemy, dt) {
   enemy.strike.left -= dt;
   if (enemy.strike.left > 0) return;
   const strike = enemy.strike;
-  if (distance(game.player, strike.point) <= strike.radius + game.player.radius) hurt(game, enemy.spec.damage);
+  if (distance(game.player, strike.point) <= strike.radius + game.player.radius
+      && clearLine(game.area, strike.point, game.player)) hurt(game, enemy.spec.damage);
   effect(game, "ring", strike.point, "#fc9582", strike.radius, 0.27);
   enemy.strike = null;
 }
@@ -505,21 +598,25 @@ function updateEnemy(game, enemy, dt) {
   enemy.cooldown = Math.max(0, enemy.cooldown - dt);
   enemy.slow = Math.max(0, enemy.slow - dt);
   if (enemy.strike) return enemyStrike(game, enemy, dt);
-  if (gap <= spec.aggro) enemy.active = true;
+  const visible = (gap <= spec.aggro || enemy.active) && clearLine(game.area, enemy, player);
+  if (gap <= spec.aggro && visible) enemy.active = true;
   else if (distance(enemy, enemy.home) > spec.aggro + 120 && gap > spec.aggro + 150) enemy.active = false;
   if (!enemy.active) {
-    if (distance(enemy, enemy.home) > 4) move(game, enemy, vector(enemy, enemy.home), spec.speed * dt);
+    if (distance(enemy, enemy.home) > 4) {
+      const next = pathPoint(game.area, enemy, enemy.home, enemy.radius + 2);
+      move(game, enemy, vector(enemy, next), spec.speed * dt);
+    }
     return;
   }
-  const frenzied = enemy.type === "boss" && enemy.hp <= spec.hp / 2;
+  const frenzied = spec.boss && enemy.hp <= spec.hp / 2;
   if (frenzied && !enemy.frenzied) {
     enemy.frenzied = true;
-    notify(game, "失频体过载，留神扩大的红圈");
+    notify(game, spec.name + "过载，留神扩大的红圈");
     effect(game, "ring", enemy, "#f9a1ea", 138, 0.75);
   }
   enemy.facing = vector(enemy, player);
   const reach = spec.ranged ?? enemy.radius + player.radius + (frenzied ? 32 : 18);
-  if (gap <= reach) {
+  if (gap <= reach && visible) {
     if (enemy.cooldown <= 0) {
       const windup = frenzied ? 0.68 : spec.windup;
       enemy.strike = {
@@ -530,7 +627,12 @@ function updateEnemy(game, enemy, dt) {
     }
     return;
   }
-  const direction = { ...enemy.facing };
+  const next = pathPoint(game.area, enemy, player, enemy.radius + 2);
+  const direction = vector(enemy, next);
+  if (game.area.rooms) {
+    move(game, enemy, direction, spec.speed * dt * (frenzied ? 1.15 : 1) * (enemy.slow ? 0.65 : 1));
+    return;
+  }
   for (const other of game.enemies) {
     if (other === enemy || other.hp <= 0 || distance(other, enemy) > other.radius + enemy.radius + 7) continue;
     const away = vector(other, enemy);
@@ -543,6 +645,10 @@ function updateEnemy(game, enemy, dt) {
 function updateShots(game, dt) {
   for (const shot of game.bolts) {
     Object.assign(shot, toward(shot, shot.direction, shot.speed * dt));
+    if (!canStand(game.area, shot)) {
+      shot.travel = 0;
+      continue;
+    }
     shot.travel -= shot.speed * dt;
     const target = nearest(game, shot, shot.radius, shot.seen);
     if (target) {
@@ -573,10 +679,12 @@ function updateShots(game, dt) {
     game.drone = null;
     return;
   }
-  const follow = toward(game.player, { x: -0.73, y: -0.73 }, 37);
+  const offset = toward(game.player, { x: -0.73, y: -0.73 }, 37);
+  const follow = canStand(game.area, offset) ? offset : game.player;
   const pace = Math.min(1, dt * 7);
-  drone.x += (follow.x - drone.x) * pace;
-  drone.y += (follow.y - drone.y) * pace;
+  const x = drone.x + (follow.x - drone.x) * pace;
+  const y = drone.y + (follow.y - drone.y) * pace;
+  Object.assign(drone, canStand(game.area, { x, y }) ? { x, y } : { x: follow.x, y: follow.y });
   drone.cooldown -= dt;
   const action = drone.action;
   const target = nearest(game, drone, action.range);

@@ -1,5 +1,5 @@
-import { AREAS, FIRE, QUALITY } from "./content.mjs?v=4";
-import { clamp, distance, objective } from "./simulation.mjs?v=4";
+import { FIRE, QUALITY } from "./content.mjs?v=5";
+import { clamp, distance, objective } from "./simulation.mjs?v=5";
 
 const TAU = Math.PI * 2;
 const circle = (ctx, x, y, radius, color) => ellipse(ctx, x, y, radius, radius, color);
@@ -50,8 +50,7 @@ function tree(ctx, x, y, size, shade) {
   ctx.restore();
 }
 
-function drawTerrain(areaId) {
-  const field = AREAS[areaId];
+function drawTerrain(areaId, field) {
   const terrain = document.createElement("canvas");
   terrain.width = field.width;
   terrain.height = field.height;
@@ -61,6 +60,42 @@ function drawTerrain(areaId) {
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
+  }
+
+  if (areaId === "tunnels") {
+    ctx.fillStyle = "#101a20";
+    ctx.fillRect(0, 0, field.width, field.height);
+    for (const corridor of field.halls) {
+      const { x, y, width, height } = corridor;
+      ctx.fillStyle = "#33484a";
+      ctx.fillRect(x - width / 2, y - height / 2, width, height);
+      ctx.save();
+      ctx.setLineDash([8, 9]);
+      if (width > height) line(ctx, "#85816d", 2, [x - width / 2, y], [x + width / 2, y]);
+      else line(ctx, "#85816d", 2, [x, y - height / 2], [x, y + height / 2]);
+      ctx.restore();
+    }
+    for (const chamber of field.rooms) {
+      const { x, y, width, height } = chamber;
+      const left = x - width / 2;
+      const top = y - height / 2;
+      ctx.fillStyle = chamber.floor;
+      ctx.fillRect(left, top, width, height);
+      for (let row = 0; row < 5; row += 1) {
+        for (let column = 0; column < 7; column += 1) {
+          ctx.fillStyle = random() > 0.65 ? "#cad5c715" : "#122b3326";
+          ctx.fillRect(left + 3 + column * 33, top + 3 + row * 35, 31, 33);
+        }
+      }
+      line(ctx, "#a8b38e77", 3, [left + 9, top + 8], [left + width - 9, top + 8]);
+      line(ctx, "#091a2482", 3, [left + 9, top + height - 8], [left + width - 9, top + height - 8]);
+      glow(ctx, x, y, 108, chamber.id % 2 ? "#68e5cd28" : "#dab38527", "#91c7c500");
+      for (const dx of [-90, 90]) {
+        ctx.fillStyle = "#1e333b";
+        ctx.fillRect(x + dx - 9, y + 52, 18, 10);
+      }
+    }
+    return terrain;
   }
 
   if (areaId === "station") {
@@ -294,7 +329,7 @@ function drawPlayer(ctx, game) {
 
 function drawEnemy(ctx, enemy) {
   const { x, y, radius, spec } = enemy;
-  const colors = { stray: "#9caaca", brute: "#b381a0", boss: "#c189cc", flare: "#88cbed", elite: "#d7af71" };
+  const colors = { stray: "#9caaca", brute: "#b381a0", boss: "#c189cc", flare: "#88cbed", elite: "#d7af71", core: "#ed9ad2" };
   const height = radius * 1.14 + Math.sin(enemy.time * 11) * 2;
   ellipse(ctx, x + 4, y + 2, radius * 1.1, radius * 0.65, "#10202dbb");
   glow(ctx, x, y - 8, radius * 1.6, "#bf94ec39", "#bf94ec00");
@@ -310,12 +345,12 @@ function drawEnemy(ctx, enemy) {
   const eyeY = y - height * 0.5 + enemy.facing.y * 2;
   circle(ctx, eyeX - radius * 0.19, eyeY, Math.max(1.7, radius * 0.10), "#fff5c2");
   circle(ctx, eyeX + radius * 0.22, eyeY, Math.max(1.7, radius * 0.10), "#fff5c2");
-  if (enemy.hp < spec.hp || enemy.type === "boss" || enemy.type === "elite") {
+  if (enemy.hp < spec.hp || spec.boss || enemy.type === "elite") {
     ctx.fillStyle = "#293439";
     ctx.fillRect(x - radius, y - height - 17, radius * 2, 4);
     ctx.fillStyle = "#f3a6a7";
     ctx.fillRect(x - radius, y - height - 17, radius * 2 * enemy.hp / spec.hp, 4);
-    if (enemy.type === "boss" || enemy.type === "elite") {
+    if (spec.boss || enemy.type === "elite") {
       ctx.font = "bold 15px sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = "#fff0d7";
@@ -325,8 +360,22 @@ function drawEnemy(ctx, enemy) {
 }
 
 function drawLandmark(ctx, point, opened) {
-  const { x, y, kind, id } = point;
+  const { x, y, kind } = point;
   if (kind === "rest") return;
+  if (kind === "relay") {
+    glow(ctx, x, y, 52, "#78dcca55", "#78dcca00");
+    ellipse(ctx, x, y + 4, 20, 11, "#213d38");
+    line(ctx, "#7ac6b9", 4, [x - 14, y - 2], [x, y - 25], [x + 14, y - 2], [x - 14, y - 2]);
+    circle(ctx, x, y - 9, 3, opened ? "#b6ffdf" : "#b0c6a7");
+    return;
+  }
+  if (kind === "workshop") {
+    ellipse(ctx, x + 2, y + 3, 32, 12, "#23342d");
+    polygon(ctx, "#a48a64", [[x - 26, y - 17], [x + 26, y - 17], [x + 23, y + 3], [x - 23, y + 3]]);
+    line(ctx, "#263a3c", 4, [x - 10, y - 14], [x, y - 14], [x + 6, y - 7]);
+    circle(ctx, x + 14, y - 7, 3, "#f6d18e");
+    return;
+  }
   if (kind === "cache") {
     ellipse(ctx, x + 1, y + 8, 21, 13, "#1b3428");
     ctx.fillStyle = opened ? "#5d574a" : "#bc9256";
@@ -339,7 +388,7 @@ function drawLandmark(ctx, point, opened) {
   line(ctx, "#11292a", 7, [x - 18, y + 2], [x - 18, y - 23], [x + 18, y - 23], [x + 18, y + 2]);
   line(ctx, opened ? "#9ddbbb" : "#ead89f", 3, [x - 15, y - 22], [x + 15, y - 22]);
   polygon(ctx, "#f5dc9a", [[x, y - 55], [x + 5, y - 49], [x, y - 43], [x - 5, y - 49]]);
-  if (id === "terminal") line(ctx, "#67bba3", 6, [x - 10, y - 12], [x + 10, y - 12]);
+  if (kind === "terminal" || kind === "passageTerminal") line(ctx, "#67bba3", 6, [x - 10, y - 12], [x + 10, y - 12]);
 }
 
 function drawNavigation(ctx, game, camera, width, height, scale) {
@@ -384,18 +433,25 @@ export function drawMap(canvas, game, expanded = false) {
   for (let y = 0; y < height; y += interval) line(ctx, "#203731", 1, [0, y], [width, y]);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  for (const route of routes[game.areaId]) {
+  for (const route of game.area.routes ?? routes[game.areaId]) {
     line(ctx, "#486059", expanded ? 12 : 3.6, ...route.map(plot));
     if (expanded) line(ctx, "#779082", 2, ...route.map(plot));
   }
   const goal = objective(game).point;
   for (const landmark of game.area.landmarks) {
-    if (landmark.kind !== "exit" || landmark === goal) continue;
+    if ((!["exit", "relay"].includes(landmark.kind) || landmark.needsRepair && !game.complete) || landmark === goal) continue;
     const [x, y] = plot([landmark.x, landmark.y]);
     const box = expanded ? 10 : 4;
-    ctx.strokeStyle = "#acc3b5";
     ctx.lineWidth = expanded ? 2 : 1;
-    ctx.strokeRect(x - box / 2, y - box / 2, box, box);
+    if (landmark.kind === "relay") {
+      ctx.strokeStyle = "#7bcabf";
+      ctx.beginPath();
+      ctx.arc(x, y, box / 2, 0, TAU);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = "#acc3b5";
+      ctx.strokeRect(x - box / 2, y - box / 2, box, box);
+    }
   }
   if (goal) {
     const [x, y] = plot([goal.x, goal.y]);
@@ -443,12 +499,13 @@ export function makeScene(canvas) {
       const halfWidth = width / scale / 2;
       const halfHeight = height / scale / 2;
       const targetX = halfWidth * 2 >= area.width ? area.width / 2 : clamp(game.player.x, halfWidth, area.width - halfWidth);
-      const targetY = halfHeight * 2 >= area.height ? area.height / 2 : clamp(game.player.y, halfHeight, area.height - halfHeight);
+      let targetY = halfHeight * 2 >= area.height ? area.height / 2 : clamp(game.player.y, halfHeight, area.height - halfHeight);
+      if (area.rooms) targetY = game.player.y + height * 0.07 / scale;
       const arrived = previousVisit !== game.visit;
       previousVisit = game.visit;
       camera.x += (targetX - camera.x) * (arrived ? 1 : 0.17);
       camera.y += (targetY - camera.y) * (arrived ? 1 : 0.17);
-      if (!terrains.has(game.areaId)) terrains.set(game.areaId, drawTerrain(game.areaId));
+      if (terrains.get(game.areaId)?.area !== area) terrains.set(game.areaId, { area, image: drawTerrain(game.areaId, area) });
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.fillStyle = "#152b24";
       ctx.fillRect(0, 0, width, height);
@@ -457,10 +514,14 @@ export function makeScene(canvas) {
       ctx.scale(scale, scale);
       ctx.translate(-camera.x, -camera.y);
       ctx.lineCap = "round";
-      ctx.drawImage(terrains.get(game.areaId), 0, 0);
+      ctx.drawImage(terrains.get(game.areaId).image, 0, 0);
       for (const prop of area.props) drawProp(ctx, prop);
       if (game.areaId === "camp") drawFire(ctx, game);
-      for (const point of area.landmarks) drawLandmark(ctx, point, game.visit.opened.includes(point.id));
+      for (const point of area.landmarks) {
+        if (point.needsRepair && !game.complete) continue;
+        const opened = point.kind === "relay" ? game.waypoints.includes(game.areaId) : game.visit.opened.includes(point.id);
+        drawLandmark(ctx, point, opened);
+      }
 
       for (const [point, color, radius] of [
         [target, "#f5a88d", (target?.radius ?? 0) + 7],
