@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101918">
+  <meta name="description" content="一款发生在现代露营地的原创动作 RPG 试玩版。">
+  <title>营火防线 · Campfire Watch</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./game.mjs"></script>
+</head>
+<body>
+  <main>
+    <section id="lobby" class="lobby">
+      <div class="lobby-inner">
+        <header class="masthead">
+          <span><i class="beacon"></i>CAMPFIRE WATCH</span>
+          <a href="https://github.com/bisoubisou0905/campfire-watch/blob/main/DESIGN.md" target="_blank" rel="noopener">设计笔记 ↗</a>
+        </header>
+        <div class="hero">
+          <div class="hero-copy">
+            <p class="eyebrow">松径露营地 · 夜班</p>
+            <h1>营火防线</h1>
+            <p>夜雾穿过了警戒线。守住营火，等到天亮。</p>
+          </div>
+        </div>
+        <section class="loadout" aria-labelledby="loadout-title">
+          <div class="loadout-heading">
+            <h2 id="loadout-title">选择职业</h2>
+            <span>单人试玩 · 三波防守</span>
+          </div>
+          <div id="classes" class="class-grid" aria-label="职业"></div>
+          <div class="launch">
+            <p class="desktop-help"><kbd>WASD</kbd> 移动 <kbd>J</kbd> 普攻 <kbd>K</kbd> 技能 <kbd>空格</kbd> 闪避</p>
+            <p class="touch-help">左手移动，右手普攻、技能和闪避。</p>
+            <button class="primary" id="start">进入营地 <span aria-hidden="true">→</span></button>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section id="arena" class="arena" aria-label="松径露营地" hidden>
+      <canvas id="world" tabindex="-1" aria-label="松径露营地战斗场景"></canvas>
+      <header class="hud">
+        <div class="hud-left">
+          <div class="hud-line"><strong id="role"></strong><span id="health-text"></span></div>
+          <div class="meter" aria-hidden="true"><i id="health"></i></div>
+          <div class="hud-line fire-line"><span>营火</span><span id="fire-text"></span></div>
+          <div class="meter fire-meter" aria-hidden="true"><i id="fire-health"></i></div>
+        </div>
+        <div class="hud-right">
+          <span id="wave" class="wave"></span>
+          <span id="salvage" class="salvage"></span>
+          <button id="pause" class="pause" aria-label="暂停"><span aria-hidden="true">Ⅱ</span></button>
+        </div>
+      </header>
+      <div id="notice" class="notice" role="status" aria-live="polite"></div>
+      <div id="camp-ready" class="camp-ready">
+        <p>营地暂时安全。可以先试试移动和技能。</p>
+        <button id="begin-wave" class="primary">开始守夜 <span aria-hidden="true">→</span></button>
+      </div>
+      <div id="controls" class="controls">
+        <div id="stick" class="joystick" aria-label="移动摇杆"><i id="nub"></i></div>
+        <div class="actions">
+          <button id="dodge" class="action dodge" data-action="dodge">闪避 <small id="dodge-cd">␣</small></button>
+          <button id="skill" class="action skill" data-action="skill"><span id="skill-label">技能</span> <small id="skill-cd">K</small></button>
+          <button id="attack" class="action attack" data-action="attack">普攻 <small>J</small></button>
+        </div>
+      </div>
+      <section id="panel" class="panel-overlay" aria-labelledby="panel-title" hidden>
+        <div class="panel">
+          <p id="panel-tag" class="eyebrow"></p>
+          <h2 id="panel-title"></h2>
+          <p id="panel-detail"></p>
+          <div id="panel-options" class="panel-options"></div>
+        </div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>
